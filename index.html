@@ -3489,12 +3489,23 @@ function derivarTiempos(){
   recalcDur();
   autosave();
 }
+/* actividad institucional (capacitación, reunión, suministro, visita, o un reporte vinculado a un llamado de clase institucional): no nace de una emergencia */
+function esActInst(){
+  const c=D&&D.cat;if(!c)return false;
+  if(c===E.INS_CAT||simpleCats().includes(c))return true;
+  try{const id=D.extra&&D.extra._llam;if(id){const a=((EMG&&EMG.lista)||[]).find(x=>x.id===id)||(ACT||[]).find(x=>x.id===id);if(a)return !!esInst(a)}}catch(e){}
+  return false;
+}
 function sincronizarCrono(){
   if(!D||modoSimple())return;
   const l=accList().slice();let cambio=false;D.extra=D.extra||{};
   /* «Se recibió el llamado de emergencia» va siempre de primera; si no hay hora conocida queda pendiente (obligatoria) salvo que se quite */
-  if(!l.some(x=>x.k==='hora')&&!D.extra._noHora0){l.unshift({h:getP(D,'hora')||'',a:CRONO_TX.hora,k:'hora'});cambio=true}
-  CRONO_K.forEach(k=>{const v=getP(D,CRONO_P(k));if(v&&!l.some(x=>x.k===k)){l.push({h:v,a:CRONO_TX[k],k});cambio=true}});
+  /* las visitas de seguridad (actividad institucional) no nacen de un llamado de emergencia: no se pone «Se recibió el llamado» */
+  if(!l.some(x=>x.k==='hora')&&!D.extra._noHora0&&D.cat!==E.INS_CAT&&!esActInst()){l.unshift({h:getP(D,'hora')||'',a:CRONO_TX.hora,k:'hora'});cambio=true}
+  /* en una actividad institucional no se anota «Se recibió el llamado de emergencia» (ni se deja el que ya se había puesto solo) */
+  const inst=D.cat===E.INS_CAT||esActInst();
+  if(inst){for(let i=l.length-1;i>=0;i--)if(l[i]&&l[i].k==='hora'&&String(l[i].a||'').trim()===CRONO_TX.hora){l.splice(i,1);cambio=true}}
+  CRONO_K.forEach(k=>{if(inst&&k==='hora')return;const v=getP(D,CRONO_P(k));if(v&&!l.some(x=>x.k===k)){l.push({h:v,a:CRONO_TX[k],k});cambio=true}});
   if(cambio){setP(D,'rpt.acc',l);D.extra=D.extra||{};D.extra._bk=D.extra._bk||{};CRONO_K.forEach(k=>{if(l.some(x=>x.k===k))D.extra._bk[k]=getP(D,CRONO_P(k))})}
 }
 

@@ -1801,7 +1801,7 @@ async function admApp(){
   const msg=H('div',{className:'derived',role:'status'});
   const inp=(v,p,ex)=>H('input',Object.assign({value:v==null?'':v,placeholder:p||''},ex||{}));
   const t=inp(a.titulo),o=inp(a.org),gt=inp(a.guardiaTel,'3117694047',{inputMode:'tel'}),gp=inp(a.gpsSeg,'',{type:'number',min:10,max:120}),sgp=inp(a.sosGpsSeg,'',{type:'number',min:3,max:60}),rh=inp(a.recordHoras,'',{type:'number',min:1,max:48}),
-    sir=H('input',{type:'checkbox',checked:a.sosSirena!==false}),ln=H('input',{type:'checkbox',checked:!!a.snifLonNeg}),
+    sir=H('input',{type:'checkbox',checked:a.sosSirena!==false}),fotosF=inp(a.fotosFase==null?1:a.fotosFase,'1',{type:'number',min:0,max:20}),ln=H('input',{type:'checkbox',checked:!!a.snifLonNeg}),
     gre=inp(lk.gre),agua=inp(lk.agua),hid=inp(lk.hidrantes),
     est=inp(c.estacion||'','(vacío = el que escribió en el script)'),em=H('textarea',{rows:2,value:c.emails||'',placeholder:'correo1@gmail.com, correo2@gmail.com'}),
     ro=H('textarea',{rows:2,value:(Array.isArray(c.rangosOper)?c.rangosOper:[]).join(', '),placeholder:'(vacío = bombero, cabo, sargento, subteniente, teniente, capitán, mayor, coronel, comandante…)'});
@@ -1814,7 +1814,7 @@ async function admApp(){
   const b=H('button',{className:'btn',textContent:'Guardar'});
   b.onclick=async()=>{b.disabled=true;msg.textContent='Guardando…';
     try{
-      const app={titulo:t.value.trim()||'Registrar emergencia',org:o.value.trim()||'CBV La Unión',guardiaTel:gt.value.replace(/[^\d+]/g,''),sosSirena:sir.checked,gpsSeg:Math.max(10,Math.min(120,+gp.value||20)),sosGpsSeg:Math.max(3,Math.min(60,+sgp.value||5)),recordHoras:Math.max(1,Math.min(48,+rh.value||3)),snifLonNeg:ln.checked,links:{gre:gre.value.trim(),agua:agua.value.trim(),hidrantes:hid.value.trim()}};
+      const app={titulo:t.value.trim()||'Registrar emergencia',org:o.value.trim()||'CBV La Unión',guardiaTel:gt.value.replace(/[^\d+]/g,''),sosSirena:sir.checked,gpsSeg:Math.max(10,Math.min(120,+gp.value||20)),sosGpsSeg:Math.max(3,Math.min(60,+sgp.value||5)),recordHoras:Math.max(1,Math.min(48,+rh.value||3)),snifLonNeg:ln.checked,fotosFase:Math.max(0,Math.min(20,Math.round(+fotosF.value))),links:{gre:gre.value.trim(),agua:agua.value.trim(),hidrantes:hid.value.trim()}};
       need(await call('cfgSet',{clave:'app',valor:app}));need(await call('cfgSet',{clave:'emails',valor:em.value.trim()}));
       need(await call('cfgSet',{clave:'avisos',valor:av}));
       need(await call('cfgSet',{clave:'rangosOper',valor:ro.value.split(',').map(s=>s.trim()).filter(Boolean)}));
@@ -1826,6 +1826,7 @@ async function admApp(){
     card(H('h3',{},'Textos de la aplicación'),H('div',{className:'tools'},lbl('Título de la aplicación del celular',t),lbl('Nombre de la institución',o))),
     card(H('h3',{},'Guardia y SOS'),H('div',{className:'tools'},lbl('Teléfono de la guardia (botones «Llamar» y WhatsApp, y mensaje de SOS)',gt),lbl('Segundos entre envíos de ubicación (normal)',gp),lbl('Segundos entre envíos con SOS activo',sgp),lbl('Horas que se guarda el recorrido de las unidades',rh)),
       H('label',{style:'display:flex;gap:8px;align-items:center;flex-direction:row'},sir,'Sonar la sirena también en el teléfono de quien activa el SOS')),
+    card(H('h3',{},'Cambio de estado por fotos'),H('p',{className:'derived'},'Cuando el comandante sube esta cantidad de fotos de una emergencia que sigue en «Requiere atención», pasa sola a «Atendiendo». Escriba 1 para que baste con la primera foto, 2 para dos fotos, o 0 para apagar el cambio automático (también pasa a «Atendiendo» cuando el borrador registra la hora de llegada al sitio).'),H('div',{className:'tools'},lbl('Fotos necesarias para pasar a «Atendiendo»',fotosF))),
     card(H('h3',{},'Enlaces de las herramientas del celular'),H('p',{className:'derived'},'Los mapas de fuentes de agua e hidrantes deben estar compartidos como «Cualquier persona con el enlace puede ver» en Google My Maps; si no, no se verán dentro de la aplicación.'),lbl('Guía GRE 2024 (PDF)',gre),lbl('Mapa de fuentes de agua',agua),lbl('Mapa de hidrantes',hid)),
     greSubirCard(),
     card(H('h3',{},'Avisos por correo y WhatsApp'),H('p',{className:'derived'},'Los avisos de SOS, de nuevo reporte y de borradores pendientes salen por correo y por WhatsApp (solo estos dos canales). WhatsApp funciona con el servicio gratuito CallMeBot: cada número debe activarse una sola vez (la guía explica cómo) y aquí se escribe el número con indicativo (573…) y la apikey que le responde CallMeBot.'),
