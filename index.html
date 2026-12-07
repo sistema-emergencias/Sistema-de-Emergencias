@@ -790,7 +790,9 @@ async function setChip(){
 /* ---------- registro actual ---------- */
 const nuevoTmp=()=>'T'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const anchor=reg=>reg.estado==='final'?(reg.finAt||reg.creado):0;
-const editable=reg=>reg.estado!=='final'||Date.now()-anchor(reg)<VENTANA_MIN*60000;
+/* plazo para corregir: 48 h desde el envío, o más si el superadministrador lo amplió (extHasta) */
+const leftMs=reg=>Math.max(VENTANA_MIN*60000-(Date.now()-(reg.finAt||reg.creado)),(Number(reg.extHasta)||0)-Date.now());
+const editable=reg=>reg.estado!=='final'||leftMs(reg)>0;
 const leftTxt=ms=>{const m=Math.max(0,Math.ceil(ms/60000));return m>=120?Math.floor(m/60)+' h':m+' min'};
 async function asegurarReg(){
   if(REG)return REG;
@@ -1539,7 +1541,7 @@ function showDone(){const d=$('done');d.hidden=false;$('stepbox').hidden=true;$(
 function renderDone(){
   if(!REG)return;const d=$('done');
   const n=FOTOS.filter(f=>!f.del).length,fPend=FOTOS.filter(f=>!f.del&&!f.up).length,sent=REG.num&&REG.ver===REG.subida&&!fPend;
-  const left=VENTANA_MIN*60000-(Date.now()-(REG.finAt||REG.creado));
+  const left=leftMs(REG);
   const hh=(sent?'<p class="big-ok">Enviado a la central</p><p>Registro <b>'+esc(REG.num)+'</b> · '+esc(tc((REG.datos||{}).cat||''))+' · '+n+' foto(s).</p>':
     '<p class="big-ok" style="color:var(--warn)">Guardado en este teléfono</p><p>'+(fPend?'Faltan '+fPend+' foto(s) por llegar a la central; se envían solas ('+(online?'enviando…':'sin internet')+'). No cierre la aplicación hasta que diga «Enviado». ':'')+(online?'Enviando a la central…':'No hay internet. Se enviará solo cuando vuelva la señal (puede cerrar la aplicación).')+' · '+n+' foto(s).</p>')+
     (sent&&REG.docVer>=REG.ver?'<p class="derived">El Reporte de Emergencias ya quedó guardado en la carpeta de Drive de esta emergencia.</p>':(sent?'<p class="derived">Falta guardar el Reporte de Emergencias en Drive; se hará solo.</p>':''))+
@@ -2475,6 +2477,7 @@ function v2Init(){
 /* ---------- entrar al panel de la central desde el celular ---------- */
 function irPanelCentral(r){
   lsSet('cbv_central2',{u:r.usuario||r.u,t:r.token||r.t,n:r.nombre,r:r.rol});
+  try{sessionStorage.setItem('cbv_deApp','1')}catch(e){}
   location.href='estadistica.html';
 }
 
@@ -3326,11 +3329,12 @@ async function traerMisRegs(fuerza){
       try{toast('Su borrador pasó a '+(tr.a||'el nuevo comandante')+': ya no está en este teléfono.')}catch(e){}
     }
     if(quit){try{await pintarBorradores()}catch(e){}if(VISTA==='list')renderList()}
-    const borr=new Set(lsGet('cbv_delq',[]));
+    const borr=new Set(lsGet('cbv_delq',[]));let extCh='';
     for(const s of (r.regs||[])){
       if(borr.has(s.tmp))continue;
       const loc=await DB.get('regs',s.tmp);
       if(loc){
+        if((Number(loc.extHasta)||0)!==(Number(s.extHasta)||0)){await DB.upd('regs',loc.tmp,x=>{x.extHasta=Number(s.extHasta)||0;if(s.finalizado&&!x.finAt)x.finAt=s.finalizado});loc.extHasta=Number(s.extHasta)||0;extCh=Number(s.extHasta)>Date.now()?'mas':(extCh||'cambio')}
         /* vínculo hecho en la central (o desde otro equipo): el borrador de este teléfono toma la emergencia y el consecutivo, aunque tenga cambios por enviar */
         try{const sl=s.datos&&s.datos.extra&&s.datos.extra._llam;const ll=loc.datos&&loc.datos.extra&&loc.datos.extra._llam;
           if(sl&&sl!==ll&&s.estado!=='final'||(sl&&!ll)||(s.num&&loc.num&&s.num!==loc.num&&sl)){
@@ -3348,9 +3352,10 @@ async function traerMisRegs(fuerza){
         continue;
       }
       const fin=s.estado==='final';
-      await DB.put('regs',{tmp:s.tmp,num:s.num||null,creado:s.creado,touch:s.actualizado,srvAct:s.actualizado,ver:1,subida:1,estado:s.estado,pedido:false,datos:s.datos||{},sig:1,docVer:1,finAt:fin?s.actualizado:undefined,step:0,deOtro:true});
+      await DB.put('regs',{tmp:s.tmp,num:s.num||null,creado:s.creado,touch:s.actualizado,srvAct:s.actualizado,ver:1,subida:1,estado:s.estado,pedido:false,datos:s.datos||{},sig:1,docVer:1,finAt:fin?(s.finalizado||s.actualizado):undefined,extHasta:Number(s.extHasta)||0,step:0,deOtro:true});
       n++;
     }
+    if(extCh){try{if(VISTA==='list')renderList();if(extCh==='mas')toast('La central le dio más tiempo para corregir un reporte. Búsquelo en «Mis registros».')}catch(e){}}
     if(n){try{await pintarBorradores()}catch(e){}if(VISTA==='list')renderList();toast(n+' reporte(s) o borrador(es) se actualizaron con los cambios hechos en otro equipo o en la central.')}
     try{n+=await traerMisFotos()}catch(e){}
   }catch(e){}
@@ -3589,8 +3594,8 @@ async function renderList0(forzar){
   if(!regs.length){RL_SIG='vacio';box.innerHTML='<p class="derived">Todavía no hay registros en este teléfono.</p>';return}
   for(const r of regs){
     const fs=await DB.byTmp(r.tmp),d=r.datos||{},n=fs.filter(f=>!f.del).length,pend=fs.filter(f=>!f.up&&!f.del).length;
-    sig+='|'+r.tmp+':'+(r.ver||0)+':'+(r.subida||0)+':'+(r.docVer||0)+':'+(r.estado||'')+':'+(r.num||'')+':'+n+':'+pend+':'+(r.eliminado?1:0)+':'+(d.lat||'')+':'+(d.cat||'')+':'+(d.hora||'')+':'+(d.dir||'').length+':'+(ubicPendiente(r.tmp)?1:0);
-    const left=VENTANA_MIN*60000-(Date.now()-(r.finAt||r.creado));
+    sig+='|'+r.tmp+':'+(r.ver||0)+':'+(r.subida||0)+':'+(r.docVer||0)+':'+(r.estado||'')+':'+(r.num||'')+':'+n+':'+pend+':'+(r.eliminado?1:0)+':'+(d.lat||'')+':'+(d.cat||'')+':'+(d.hora||'')+':'+(d.dir||'').length+':'+(ubicPendiente(r.tmp)?1:0)+':'+(r.extHasta||0);
+    const left=leftMs(r);
     const draft=r.estado!=='final',open=draft||left>0;
     const synced=r.num&&r.ver===r.subida&&!pend&&!r.pedido;
     const c=el('div','rec'+(draft?' draft':''));
@@ -3749,7 +3754,7 @@ async function restoreCurrent(){
 async function limpiar(){
   const lim=Date.now()-KEEP_MS;
   for(const r of await DB.all('regs')){
-    if(r.creado>lim)continue;
+    if(r.creado>lim||(Number(r.extHasta)||0)>Date.now())continue;
     const fs=await DB.byTmp(r.tmp);
     if(r.estado==='final'&&!r.pedido&&r.ver===r.subida&&r.num&&!needDoc(r)&&fs.every(f=>f.up||f.del)){for(const f of fs)await DB.del('fotos',f.key);await DB.del('regs',r.tmp)}
   }

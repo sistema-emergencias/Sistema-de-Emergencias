@@ -527,6 +527,8 @@ async function call(a,extra,opt){
 }
 const need=r=>{if(!r||!r.ok)throw new Error((r&&(r.detalle||r.error))||'sin respuesta');return r};
 function note(t){const m=$('msg');m.textContent=t;m.hidden=!t}
+/* ¿se abrió desde la aplicación del celular (instalada, o con el acceso que entrega el menú)? */
+function deLaApp(){try{if(sessionStorage.getItem('cbv_deApp'))return true;if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)return true;return !!document.referrer&&/\/(index\.html)?(\?|#|$)/.test(new URL(document.referrer).pathname+'')&&new URL(document.referrer).origin===location.origin}catch(e){return false}}
 function salir(m){try{localStorage.removeItem('cbv_central2')}catch(e){}if(m)try{sessionStorage.setItem('cbv_msg',m)}catch(e){}location.reload()}
 /* ================= ENTRADA ================= */
 async function login(e){
@@ -543,7 +545,7 @@ async function login(e){
 }
 function enter(){
   if(ROL==='campo'){irCampo();return}
-  $('v-login').hidden=true;$('v-pan').hidden=false;$('who').innerHTML='<button type="button" class="btn alt sm" id="logout">Salir</button>';$('who').title=YO+' · '+ROLNOM();$('refresh').hidden=false;
+  $('v-login').hidden=true;$('v-pan').hidden=false;$('who').innerHTML=(deLaApp()?'<a class="btn alt sm" id="aMenu" href="index.html" style="text-decoration:none;margin-right:6px">← Menú de la app</a>':'')+'<button type="button" class="btn alt sm" id="logout">Salir</button>';$('who').title=YO+' · '+ROLNOM();$('refresh').hidden=false;
   $('logout').onclick=()=>salir();
   document.querySelectorAll('.only-master').forEach(x=>x.hidden=!esMaster());
   tabsPorRol();
@@ -1249,7 +1251,7 @@ async function imprimirReporte(r){
     w.document.open();w.document.write(html);w.document.close();
   }catch(e){w.document.body.innerHTML='<p style="font:16px sans-serif;padding:24px">No se pudo preparar el reporte: '+esc(e.message||String(e))+'</p>'}
 }
-const TIPO_CAMB={crear:'Se creó el registro en el teléfono',terminar:'Se terminó y envió el reporte',correccion:'Corrección',anular:'Registro ANULADO',restaurar:'Registro restaurado',eliminar:'Registro ELIMINADO'};
+const TIPO_CAMB={crear:'Se creó el registro en el teléfono',terminar:'Se terminó y envió el reporte',correccion:'Corrección',anular:'Registro ANULADO',restaurar:'Registro restaurado',eliminar:'Registro ELIMINADO',foto:'Fotografía agregada o quitada',plazo:'Plazo de corrección del comandante'};
 const CAMPO_TXT={cat:'Categoría',tipo:'Tipo',fecha:'Día',hora:'Hora de alerta',hsal:'Salida de estación',hlle:'Llegada al sitio',hfin:'Terminación de la emergencia',hreg:'Llegada a la estación',durmin:'Duración (min)',dir:'Dirección',bar:'Barrio o vereda',zona:'Zona',lat:'Latitud',lon:'Longitud',area:'Área',veg:'Vegetación',canal:'Canal del aviso',rep:'Quién reportó',uni:'Unidades',veh:'Vehículo',desc:'Descripción',pers:'Personal',rpt:'Datos del reporte',inc:'Incendio forestal',extra:'Otros datos',estado:'Estado',_motivo:'Motivo',_registro:'Registro'};
 function valTxt(k,v){
   if(v==null||v==='')return '—';
@@ -1272,6 +1274,7 @@ async function lineaTiempo(r,box){
       if(c.tipo==='correccion'||c.tipo==='crear'||c.tipo==='terminar'){
         det=ks.filter(k=>!(c.tipo!=='correccion'&&k==='estado'&&false)).map(k=>'<div><b>'+esc(CAMPO_TXT[k]||k)+':</b> «'+esc(valTxt(k,(cm[k]||[])[0]))+'» → «'+esc(valTxt(k,(cm[k]||[])[1]))+'»</div>').join('');
       }
+      if(c.tipo==='foto'||c.tipo==='plazo'){det=ks.filter(k=>k!=='motivo').map(k=>'<div>'+esc(String((cm[k]||[])[1]||''))+'</div>').join('')+(typeof cm.motivo==='string'&&cm.motivo?'<div><b>Motivo:</b> '+esc(cm.motivo)+'</div>':'')}
       if(cm._motivo&&cm._motivo[0])det='<div><b>Motivo:</b> '+esc(cm._motivo[0])+'</div>'+det;
       if(cm._registro&&cm._registro[0])det+='<div><b>Registro:</b> '+esc(cm._registro[0])+'</div>';
       d.innerHTML='<div class="tlh"><b>'+esc(TIPO_CAMB[c.tipo]||c.tipo)+'</b> · '+esc(c.origen==='central'?'en la central':'desde el teléfono')+' · '+esc(c.quien||'—')+' · <span class="m">'+new Date(Number(c.cuando)).toLocaleString('es-CO',{dateStyle:'short',timeStyle:'medium',hour12:false})+'</span></div>'+det;
@@ -1306,6 +1309,7 @@ async function showDetail(r){
       await save('REGISTRO FOTOGRAFICO '+r.id+'.docx',await GEN.fotografico(JSZip,await tpl('registro_fotografico.docx'),{titulo,fotos:await paraDocx(fs)}))});
   }
   if(app)lineaTiempo(r,$('d-tl'));
+  if(app){try{extrasDetalle(r)}catch(e){console.error(e)}}
   if($('d-edit'))$('d-edit').onclick=()=>editForm(r);
   if($('d-anul'))$('d-anul').onclick=async()=>{
     const mot=prompt(r.anulado?'Motivo para restaurar el registro:':'Motivo para ANULAR el registro (queda anotado en la línea de tiempo; el registro sale de la estadística y no se borra):');if(!mot)return;
@@ -1326,6 +1330,71 @@ function timeSel(val){
   w.append(sh,sm,sa);
   w.getVal=()=>{if(!sh.value||!sm.value||!sa.value)return '';let h=(+sh.value)%12;if(sa.value==='PM')h+=12;return pad(h,2)+':'+sm.value};
   return w;
+}
+/* ---------- fotos agregadas desde la central: llevan la misma marca de agua que las del teléfono ---------- */
+let LOGO_C=null;const logoC=()=>LOGO_C||(LOGO_C=new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src='marca.png'}));
+function dibujarMarcaC(cv,m,logo){
+  const ctx=cv.getContext('2d'),w=cv.width,h=cv.height,u=Math.max(9,Math.round(Math.min(w,h*1.4)*0.0098)),pad=Math.round(u*.55),ls=[];
+  [m.l1,m.l2,m.l3,m.l4,m.l5].forEach(t=>{if(t)ls.push(t)});if(!ls.length)return;
+  ctx.font='600 '+u+'px system-ui,-apple-system,Segoe UI,Roboto,sans-serif';ctx.textBaseline='top';ctx.textAlign='left';
+  const lh=Math.round(u*1.25),sz=logo?Math.max(lh*ls.length,Math.round(u*2.6)):0,gap=logo?Math.round(u*.6):0;
+  const maxW=Math.round(w*.8)-sz-gap-pad*2;let tw=0;ls.forEach((t,i)=>{while(ctx.measureText(t).width>maxW&&t.length>6)t=t.slice(0,-2);ls[i]=t.trim()===String(ls[i]).trim()?t:t.trim()+'…';tw=Math.max(tw,ctx.measureText(ls[i]).width)});
+  const bw=Math.round(pad*2+sz+gap+tw),bh=Math.round(pad*2+Math.max(sz,lh*ls.length)),x=Math.round(u*.8),y=h-bh-Math.round(u*.8);
+  ctx.save();ctx.globalAlpha=.6;ctx.fillStyle='#14181c';
+  if(ctx.roundRect){ctx.beginPath();ctx.roundRect(x,y,bw,bh,Math.round(u*.5));ctx.fill()}else ctx.fillRect(x,y,bw,bh);
+  ctx.globalAlpha=1;
+  if(logo)ctx.drawImage(logo,x+pad,y+Math.round((bh-sz)/2),sz,sz);
+  ctx.fillStyle='#fff';ls.forEach((t,i)=>ctx.fillText(t,x+pad+sz+gap,y+pad+Math.round((bh-pad*2-lh*ls.length)/2)+i*lh));
+  ctx.restore();
+}
+/* reduce la foto a 1600 px y le dibuja la marca: consecutivo, tipo, fecha y hora de la foto, coordenadas del registro y «Agregada desde la central» */
+async function reducirConMarca(file,o){
+  const logo=await logoC();
+  let bm;try{bm=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){bm=await new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{URL.revokeObjectURL(u);ok(im)};im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('No se pudo leer una imagen.'))};im.src=u})}
+  const W=bm.width||bm.naturalWidth,H=bm.height||bm.naturalHeight,k=Math.min(1,1600/Math.max(W,H)),cv=document.createElement('canvas');cv.width=Math.round(W*k);cv.height=Math.round(H*k);
+  cv.getContext('2d').drawImage(bm,0,0,cv.width,cv.height);
+  const d=file.lastModified?new Date(file.lastModified):new Date();
+  const fe=pad(d.getDate(),2)+'/'+pad(d.getMonth()+1,2)+'/'+d.getFullYear();
+  dibujarMarcaC(cv,{l1:o.num?'Consecutivo: '+o.num:'',l2:'Tipo: '+(tc(o.cat||'')||'sin definir'),l3:fe+' '+hmTxt(pad(d.getHours(),2)+':'+pad(d.getMinutes(),2)),l4:gms(o.lat,o.lon),l5:'Agregada desde la central'},logo);
+  return cv.toDataURL('image/jpeg',.75);
+}
+/* ---------- en el detalle de un registro: agregar fotos (central con permiso) y ampliar el plazo del comandante (superadministrador) ---------- */
+function extrasDetalle(r){
+  const prev=$('d-xtra');if(prev)prev.remove();
+  const o=REGS.get(r.tmp);if(!o||r.anulado)return;
+  const anc=$('d-form');if(!anc)return;
+  const box=document.createElement('div');box.id='d-xtra';anc.before(box);
+  if(puedeF('fotosAgregar')&&!PREVIEW){
+    const c=document.createElement('div');c.className='card';c.style.marginTop='10px';
+    const fi=document.createElement('input');fi.type='file';fi.accept='image/*';fi.multiple=true;
+    const fm=document.createElement('div');fm.className='derived';fm.setAttribute('role','status');
+    c.innerHTML='<h4 style="margin:0 0 4px">Agregar fotos al registro</h4><p class="derived">Las fotos llevan la marca de agua del registro (consecutivo, tipo, fecha y hora, coordenadas y «Agregada desde la central») y queda anotado en la línea de tiempo quién las agregó y por qué.</p>';
+    const l=document.createElement('label');l.textContent='Elegir fotos';l.append(fi);c.append(l,fm);
+    fi.onchange=async()=>{const fs=[...fi.files];if(!fs.length)return;const mo=prompt('Motivo para agregar estas fotos (obligatorio):');if(!mo||!mo.trim()){fi.value='';return}
+      try{const m=(await metaDe([o.tmp]))[o.tmp]||[];let n=Math.max(0,...m.filter(x=>!x.video).map(x=>x.n));
+        for(let i=0;i<fs.length;i++){fm.textContent='Subiendo foto '+(i+1)+' de '+fs.length+'…';n++;const dd=await reducirConMarca(fs[i],o);need(await call('foto',{tmp:o.tmp,n,d:dd,desc:'',motivo:mo.trim()},{ms:120000}))}
+        fm.textContent='Listo: '+fs.length+' foto(s) agregada(s) con su marca de agua.';fi.value='';await loadAll();renderPanel();const o2=REGS.get(r.tmp);if(o2)await showDetail(toRow(o2));const mm=$('d-msg');if(mm)mm.textContent='Fotos agregadas y anotadas en la línea de tiempo.'}
+      catch(e){fm.textContent='No se pudieron agregar: '+humanErr(e)}};
+    box.append(c);
+  }
+  if(esMaster()&&!PREVIEW&&o.estado==='final'){
+    const c=document.createElement('div');c.className='card';c.style.marginTop='10px';
+    c.innerHTML='<h4 style="margin:0 0 4px">Plazo del comandante para corregir</h4><p class="derived" id="x-est">Consultando…</p>';
+    const sel=document.createElement('select');[[24,'24 horas más'],[48,'48 horas más'],[72,'3 días más'],[168,'7 días más'],[360,'15 días más']].forEach(([v,t])=>sel.append(new Option(t,v)));
+    const mot=document.createElement('input');mot.placeholder='Motivo (obligatorio)';
+    const b1=document.createElement('button');b1.type='button';b1.className='btn sm';b1.textContent='Dar más tiempo';
+    const b2=document.createElement('button');b2.type='button';b2.className='btn alt sm';b2.textContent='Cerrar el plazo ampliado';b2.hidden=true;b2.style.marginLeft='8px';
+    const msg=document.createElement('div');msg.className='derived';msg.setAttribute('role','status');
+    const lb=document.createElement('label');lb.append('Tiempo a partir de ahora',sel);const lm=document.createElement('label');lm.append('Motivo',mot);
+    c.append(lb,lm,b1,b2,msg);box.append(c);
+    const f=t=>new Date(t).toLocaleString('es-CO',{dateStyle:'short',timeStyle:'short',hour12:true});
+    const est=async()=>{try{const x=need(await call('extGet',{tmp:o.tmp}));const base=Number(o.finalizado||o.creado)+48*3600000,ahora=x.ahora||Date.now();
+        const txt=x.hasta>ahora?'El plazo está <b>ampliado hasta el '+f(x.hasta)+'</b>: el comandante puede corregir desde «Mis registros».':(base>ahora?'Plazo normal: el comandante puede corregir hasta el '+f(base)+'.':'El plazo normal de 48 horas <b>venció el '+f(base)+'</b>. El comandante ya no puede corregir desde el teléfono.');
+        $('x-est').innerHTML=txt;b2.hidden=!(x.hasta>ahora)}catch(e){$('x-est').textContent='No se pudo consultar el plazo: '+humanErr(e)}};
+    const go=async h=>{if(!mot.value.trim()){msg.textContent='Escriba el motivo.';return}b1.disabled=b2.disabled=true;msg.textContent='Guardando…';
+      try{need(await call('extenderPlazo',{tmp:o.tmp,horas:h,motivo:mot.value.trim()}));msg.textContent=h?'Listo: el comandante recibió el aviso y verá el registro editable en «Mis registros».':'Plazo ampliado cerrado.';mot.value='';await est();lineaTiempo(r,$('d-tl'))}catch(e){msg.textContent='No se pudo: '+humanErr(e)}b1.disabled=b2.disabled=false};
+    b1.onclick=()=>go(+sel.value);b2.onclick=()=>go(0);est();
+  }
 }
 /* Edición completa (solo superadministrador): se genera a partir del esquema del formulario del celular */
 function editForm(r){
@@ -1387,7 +1456,7 @@ function editForm(r){
     const reduce=file=>new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{URL.revokeObjectURL(u);const k=Math.min(1,1600/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);ok(cv.toDataURL('image/jpeg',.72))};im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('No se pudo leer una imagen.'))};im.src=u});
     fi.onchange=async()=>{const fs=[...fi.files];if(!fs.length)return;const mo=prompt('Motivo para agregar estas fotos (obligatorio):');if(!mo||!mo.trim()){fi.value='';return}
       try{let n=Math.max(0,...metas.filter(x=>!x.video).map(x=>x.n));
-        for(let i=0;i<fs.length;i++){fm.textContent='Subiendo foto '+(i+1)+' de '+fs.length+'…';n++;const d=await reduce(fs[i]);need(await call('foto',{tmp:o.tmp,n,d,desc:'',motivo:mo.trim(),sinmarca:true}))}
+        for(let i=0;i<fs.length;i++){fm.textContent='Subiendo foto '+(i+1)+' de '+fs.length+'…';n++;const d=await reducirConMarca(fs[i],o);need(await call('foto',{tmp:o.tmp,n,d,desc:'',motivo:mo.trim()},{ms:120000}))}
         fm.textContent='Listo: '+fs.length+' foto(s) agregada(s).';fi.value='';redib()}catch(e){fm.textContent=humanErr(e)}};
     redib()}
   const h=document.createElement('div');h.className='stepH';h.textContent='Estado del registro';card.append(h);
@@ -1395,7 +1464,7 @@ function editForm(r){
   const mot=document.createElement('input');card.append(lab('Motivo de la corrección (obligatorio)',mot));
   const err=document.createElement('div');err.className='err';err.id='e-err';card.append(err);
   const sv=document.createElement('button');sv.className='btn sm';sv.textContent='Guardar corrección';card.append(sv);
-  const cn=document.createElement('button');cn.className='btn alt sm';cn.id='d-edit-no';cn.type='button';cn.textContent='Cancelar';cn.style.marginLeft='8px';cn.onclick=()=>{box.innerHTML='';const b0=$('d-edit');if(b0)b0.focus()};card.append(cn);
+  const cn=document.createElement('button');cn.className='btn alt sm';cn.id='d-edit-no';cn.type='button';cn.textContent='Cerrar';cn.style.marginLeft='8px';cn.onclick=()=>{box.innerHTML='';const b0=$('d-edit');if(b0)b0.focus()};card.append(cn);
   sv.onclick=async()=>{
     if(!mot.value.trim()){err.textContent='Escriba el motivo.';return}
     const nv=clone(base);
