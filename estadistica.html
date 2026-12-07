@@ -134,6 +134,10 @@ svg text.val{fill:var(--fg)}
 .ovtop{position:sticky;top:0;z-index:50}
 .sosbar button,.sosbar .btn{background:#fff;color:#b4251b;border-color:#fff}
 .newbar{background:var(--ok-soft);color:var(--fg);border:1px solid var(--ok);border-left:8px solid var(--ok);padding:10px 14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px}
+.tlwrap>summary{cursor:pointer;padding:6px 0;list-style:revert}
+.addfoto{width:110px;height:80px;border:2px dashed var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;color:var(--ink,inherit);font-size:.8rem;text-align:center;border-radius:4px;box-sizing:border-box}
+.addfoto b{font-size:1.8rem;line-height:1}
+.addfoto:hover,.addfoto:focus-within{border-color:currentColor}
 .timeline{border-left:3px solid var(--line);margin:8px 0 0 6px;padding-left:12px}
 .tl{margin:0 0 10px;font-size:.92rem}
 .tl .tlh{margin-bottom:2px}
@@ -1265,7 +1269,9 @@ async function lineaTiempo(r,box){
   try{
     const cs=need(await call('cambios',{tmp:r.tmp})).cambios.slice().reverse();
     if(!cs.length){box.innerHTML='<p class="derived">Este registro todavía no tiene movimientos anotados (los anteriores a la versión 3 no tienen línea de tiempo).</p>';return}
-    box.innerHTML='<h4>Línea de tiempo de modificaciones (no se puede borrar)</h4>';
+    const abierto=box.dataset.abierto==='1';box.innerHTML='';
+    const det0=document.createElement('details');det0.className='tlwrap';det0.open=abierto;det0.ontoggle=()=>{box.dataset.abierto=det0.open?'1':'0'};
+    det0.innerHTML='<summary><b>Línea de tiempo de modificaciones</b> ('+cs.length+') <span class="derived">· no se puede borrar · toque para desplegar o contraer</span></summary>';
     const ul=document.createElement('div');ul.className='timeline';
     cs.forEach(c=>{
       const d=document.createElement('div');d.className='tl';
@@ -1280,7 +1286,7 @@ async function lineaTiempo(r,box){
       d.innerHTML='<div class="tlh"><b>'+esc(TIPO_CAMB[c.tipo]||c.tipo)+'</b> · '+esc(c.origen==='central'?'en la central':'desde el teléfono')+' · '+esc(c.quien||'—')+' · <span class="m">'+new Date(Number(c.cuando)).toLocaleString('es-CO',{dateStyle:'short',timeStyle:'medium',hour12:false})+'</span></div>'+det;
       ul.append(d);
     });
-    box.append(ul);
+    det0.append(ul);box.append(det0);
   }catch(e){box.innerHTML='<p class="derived">No se pudo leer la línea de tiempo: '+esc(humanErr(e))+'</p>'}
 }
 async function showDetail(r){
@@ -1303,7 +1309,7 @@ async function showDetail(r){
   if($('d-drive')){$('d-drive').onclick=()=>{const pp=pcPrepararPermiso();run($('d-msg'),async()=>{await pp;const x=await guardarDrivePC(r);r.doc=x.url;$('d-msg').textContent='Guardado en la carpeta de la emergencia en Drive'+(x.pc===true?' y en la carpeta del computador.':x.pc===false?'. En el computador NO se pudo (revise el permiso de la carpeta).':'. (No hay carpeta del computador elegida.)')})}}
   if(app&&r.nfotos){
     let fotos=null;const get=async()=>{if(fotos)return fotos;const m=(await metaDe([r.tmp]))[r.tmp]||[];fotos=await bajar(m);return fotos};
-    get().then(fs=>{window._dfs=fs.filter(f=>f.d);$('dfotos').innerHTML=_dfs.map(f=>'<img class="zoomf" alt="'+esc(f.desc||'Fotografía')+'" title="Toque para ver en grande" src="'+f.d+'">').join('')||'<span class="derived">Las fotos aún no han llegado a la central.</span>'}).catch(()=>{$('dfotos').innerHTML='<span class="derived">No se pudieron traer las fotos.</span>'});
+    get().then(fs=>{window._dfs=fs.filter(f=>f.d);$('dfotos').innerHTML=_dfs.map(f=>'<img class="zoomf" alt="'+esc(f.desc||'Fotografía')+'" title="Toque para ver en grande" src="'+f.d+'">').join('')||'<span class="derived">Las fotos aún no han llegado a la central.</span>';if(window._tileAdd)$('dfotos').append(window._tileAdd())}).catch(()=>{$('dfotos').innerHTML='<span class="derived">No se pudieron traer las fotos.</span>';if(window._tileAdd)$('dfotos').append(window._tileAdd())});
     $('d-foto').onclick=()=>run($('d-msg'),async()=>{const fs=await get();
       const titulo=('REGISTRO FOTOGRÁFICO · '+r.id+' · '+r.cat+' · '+GEN.dmy(r.fecha)+(r.dir?' · '+r.dir:'')).toUpperCase().slice(0,120);
       await save('REGISTRO FOTOGRAFICO '+r.id+'.docx',await GEN.fotografico(JSZip,await tpl('registro_fotografico.docx'),{titulo,fotos:await paraDocx(fs)}))});
@@ -1360,24 +1366,26 @@ async function reducirConMarca(file,o){
 }
 /* ---------- en el detalle de un registro: agregar fotos (central con permiso) y ampliar el plazo del comandante (superadministrador) ---------- */
 function extrasDetalle(r){
-  const prev=$('d-xtra');if(prev)prev.remove();
-  const o=REGS.get(r.tmp);if(!o||r.anulado)return;
-  const anc=$('d-form');if(!anc)return;
-  const box=document.createElement('div');box.id='d-xtra';anc.before(box);
-  if(puedeF('fotosAgregar')&&!PREVIEW){
-    const c=document.createElement('div');c.className='card';c.style.marginTop='10px';
-    const fi=document.createElement('input');fi.type='file';fi.accept='image/*';fi.multiple=true;
-    const fm=document.createElement('div');fm.className='derived';fm.setAttribute('role','status');
-    c.innerHTML='<h4 style="margin:0 0 4px">Agregar fotos al registro</h4><p class="derived">Las fotos llevan la marca de agua del registro (consecutivo, tipo, fecha y hora, coordenadas y «Agregada desde la central») y queda anotado en la línea de tiempo quién las agregó y por qué.</p>';
-    const l=document.createElement('label');l.textContent='Elegir fotos';l.append(fi);c.append(l,fm);
+  window._tileAdd=null;
+  const o=REGS.get(r.tmp);if(!o||r.anulado||PREVIEW||!puedeF('fotosAgregar'))return;
+  window._tileAdd=()=>{
+    const l=document.createElement('label');l.className='addfoto';l.title='Añadir foto al registro (lleva marca de agua y queda anotado en la línea de tiempo)';
+    const fi=document.createElement('input');fi.type='file';fi.accept='image/*';fi.multiple=true;fi.hidden=true;
+    l.innerHTML='<b aria-hidden="true">+</b><span>Añadir foto</span>';l.append(fi);
     fi.onchange=async()=>{const fs=[...fi.files];if(!fs.length)return;const mo=prompt('Motivo para agregar estas fotos (obligatorio):');if(!mo||!mo.trim()){fi.value='';return}
+      const mm=$('d-msg'),say=t=>{if(mm)mm.textContent=t};
       try{const m=(await metaDe([o.tmp]))[o.tmp]||[];let n=Math.max(0,...m.filter(x=>!x.video).map(x=>x.n));
-        for(let i=0;i<fs.length;i++){fm.textContent='Subiendo foto '+(i+1)+' de '+fs.length+'…';n++;const dd=await reducirConMarca(fs[i],o);need(await call('foto',{tmp:o.tmp,n,d:dd,desc:'',motivo:mo.trim()},{ms:120000}))}
-        fm.textContent='Listo: '+fs.length+' foto(s) agregada(s) con su marca de agua.';fi.value='';await loadAll();renderPanel();const o2=REGS.get(r.tmp);if(o2)await showDetail(toRow(o2));const mm=$('d-msg');if(mm)mm.textContent='Fotos agregadas y anotadas en la línea de tiempo.'}
-      catch(e){fm.textContent='No se pudieron agregar: '+humanErr(e)}};
-    box.append(c);
-  }
-  if(esMaster()&&!PREVIEW&&o.estado==='final'){
+        for(let i=0;i<fs.length;i++){say('Subiendo foto '+(i+1)+' de '+fs.length+'…');n++;const dd=await reducirConMarca(fs[i],o);need(await call('foto',{tmp:o.tmp,n,d:dd,desc:'',motivo:mo.trim()},{ms:120000}))}
+        await loadAll();renderPanel();const o2=REGS.get(r.tmp);if(o2)await showDetail(toRow(o2));const m2=$('d-msg');if(m2)m2.textContent='Listo: '+fs.length+' foto(s) agregada(s) con su marca de agua y anotadas en la línea de tiempo.'}
+      catch(e){say('No se pudieron agregar: '+humanErr(e));fi.value=''}};
+    return l;
+  };
+  if(!r.nfotos&&$('dfotos'))$('dfotos').append(window._tileAdd());
+}
+/* plazo del comandante: va dentro de «Corregir datos» (solo superadministrador) */
+function plazoCard(r,o){
+  if(!esMaster()||PREVIEW||o.estado!=='final')return null;
+  {
     const c=document.createElement('div');c.className='card';c.style.marginTop='10px';
     c.innerHTML='<h4 style="margin:0 0 4px">Plazo del comandante para corregir</h4><p class="derived" id="x-est">Consultando…</p>';
     const sel=document.createElement('select');[[24,'24 horas más'],[48,'48 horas más'],[72,'3 días más'],[168,'7 días más'],[360,'15 días más']].forEach(([v,t])=>sel.append(new Option(t,v)));
@@ -1386,7 +1394,7 @@ function extrasDetalle(r){
     const b2=document.createElement('button');b2.type='button';b2.className='btn alt sm';b2.textContent='Cerrar el plazo ampliado';b2.hidden=true;b2.style.marginLeft='8px';
     const msg=document.createElement('div');msg.className='derived';msg.setAttribute('role','status');
     const lb=document.createElement('label');lb.append('Tiempo a partir de ahora',sel);const lm=document.createElement('label');lm.append('Motivo',mot);
-    c.append(lb,lm,b1,b2,msg);box.append(c);
+    c.append(lb,lm,b1,b2,msg);
     const f=t=>new Date(t).toLocaleString('es-CO',{dateStyle:'short',timeStyle:'short',hour12:true});
     const est=async()=>{try{const x=need(await call('extGet',{tmp:o.tmp}));const base=Number(o.finalizado||o.creado)+48*3600000,ahora=x.ahora||Date.now();
         const txt=x.hasta>ahora?'El plazo está <b>ampliado hasta el '+f(x.hasta)+'</b>: el comandante puede corregir desde «Mis registros».':(base>ahora?'Plazo normal: el comandante puede corregir hasta el '+f(base)+'.':'El plazo normal de 48 horas <b>venció el '+f(base)+'</b>. El comandante ya no puede corregir desde el teléfono.');
@@ -1394,6 +1402,7 @@ function extrasDetalle(r){
     const go=async h=>{if(!mot.value.trim()){msg.textContent='Escriba el motivo.';return}b1.disabled=b2.disabled=true;msg.textContent='Guardando…';
       try{need(await call('extenderPlazo',{tmp:o.tmp,horas:h,motivo:mot.value.trim()}));msg.textContent=h?'Listo: el comandante recibió el aviso y verá el registro editable en «Mis registros».':'Plazo ampliado cerrado.';mot.value='';await est();lineaTiempo(r,$('d-tl'))}catch(e){msg.textContent='No se pudo: '+humanErr(e)}b1.disabled=b2.disabled=false};
     b1.onclick=()=>go(+sel.value);b2.onclick=()=>go(0);est();
+    return c;
   }
 }
 /* Edición completa (solo superadministrador): se genera a partir del esquema del formulario del celular */
@@ -1403,6 +1412,7 @@ function editForm(r){
   const base=clone(o),box=$('d-form');box.innerHTML='';
   const card=document.createElement('div');card.className='card';card.style.marginTop='8px';box.append(card);
   card.innerHTML='<p class="derived">Solo el superadministrador puede corregir en la central, sin límite de tiempo. Cada cambio queda en la línea de tiempo del reporte con quién, cuándo, el motivo y el valor anterior; eso no se puede borrar.</p>';
+  {const pz=plazoCard(r,o);if(pz)card.append(pz)}
   const getters=[];
   const lab=(t,c)=>{const l=document.createElement('label');l.style.marginTop='6px';l.append(document.createTextNode(t));l.append(c);return l};
   const mk=(f,v)=>{
