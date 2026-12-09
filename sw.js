@@ -1,6 +1,6 @@
 /* Service worker · V1.0 · Autor: Cristhian Steven Blandón Henao
    Deja la aplicación disponible sin internet y muestra avisos (llamados, SOS, puntos y chat), también con la aplicación cerrada. */
-const V = 'cbv-campo-1.0.28';
+const V = 'cbv-campo-1.0.29';
 const BASE = ['./', 'index.html', 'config.js', 'esquema.js', 'jszip.min.js', 'gen.js', 'leaflet.js', 'leaflet.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'marca.png', 'plantillas/reporte_emergencias.xlsx'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => Promise.all(BASE.map(u => fetch(new Request(u, { cache: 'reload' })).then(r => r.ok ? c.put(u, r) : null).catch(() => null)))).then(() => self.skipWaiting()));
@@ -13,12 +13,18 @@ self.addEventListener('fetch', e => {
   if (r.method !== 'GET') return;
   const u = new URL(r.url);
   if (u.origin !== location.origin) return;
-  e.respondWith(
-    fetch(r, { cache: 'no-cache' }).then(res => {
+  /* rápido: se responde al instante con lo guardado y se actualiza en segundo plano (la próxima vez ya queda la versión nueva);
+     si no hay copia guardada, se pide a internet; sin internet, se usa lo guardado */
+  e.respondWith((async () => {
+    const guardada = await caches.match(r, { ignoreSearch: true });
+    const red = fetch(r, { cache: 'no-cache' }).then(res => {
       if (res && res.ok) { const copy = res.clone(); caches.open(V).then(c => c.put(r, copy)); }
       return res;
-    }).catch(() => caches.match(r, { ignoreSearch: true }).then(m => m || (r.mode === 'navigate' ? (caches.match('index.html', { ignoreSearch: true }).then(x => x || caches.match('./'))) : Response.error())))
-  );
+    });
+    if (guardada) { e.waitUntil(red.catch(() => null)); return guardada; }
+    try { return await red; }
+    catch (err) { return r.mode === 'navigate' ? ((await caches.match('index.html', { ignoreSearch: true })) || (await caches.match('./')) || Response.error()) : Response.error(); }
+  })());
 });
 
 /* ---- datos de sesión que la página deja guardados para poder preguntar a la central ---- */

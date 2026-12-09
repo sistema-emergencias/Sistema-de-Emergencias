@@ -244,7 +244,9 @@ table th{position:relative}
 .mapa-full{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-height:none!important;z-index:100000!important;border-radius:0!important}
 
 .mini{display:inline-block;height:10px;background:var(--s25)}
-</style></head><body>
+</style><link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+</head><body>
 <div class="wrap">
   <div class="top">
     <div>
@@ -315,6 +317,8 @@ table th{position:relative}
           <p class="derived expl" style="margin:0 0 10px">Cada botón genera el documento con lo que está filtrado arriba, en el formato institucional. «Reportes en general» los reúne todos en una carpeta comprimida (.zip).</p>
           <div class="dl rp-btns"><button class="btn" id="rp-com">Reporte Comandancia</button><button class="btn" id="rp-fa">Registro fotográfico y Registro de Actividades</button><button class="btn" id="gen-snif">Incendios Forestales</button><button class="btn" id="rp-est">Estadística Global</button><button class="btn" id="gen">Reportes en general</button></div>
           <p class="derived" style="margin-top:8px" id="dlmsg"></p>
+          <div class="dl" style="align-items:center;margin-top:6px"><button class="btn alt sm" id="rc-pick">Elegir carpeta de descarga…</button><button class="btn alt sm" id="rc-quit" hidden>Quitar carpeta</button><span class="derived" id="rc-est">Los reportes se descargan en la carpeta normal del navegador.</span></div>
+          <p class="derived expl" style="margin:4px 0 0">Con una carpeta elegida, el <b>Registro fotográfico</b> y el <b>Registro de Actividades</b> se guardan directamente allí, dentro de una carpeta por mes que el sistema crea y numera sola (1- ENERO 2026, 2- FEBRERO 2026…). Funciona en Chrome o Edge en el computador.</p>
         </div>
         <div id="est-orden">
         <div class="chart" id="c-mes"><h3>Incidentes por mes</h3><div id="cm"></div></div>
@@ -632,7 +636,7 @@ async function loadHist(){
   if(!txt){HISTOK=false;return null}
   HISTOK=true;return JSON.parse(txt);
 }
-let HISTROWS=null,CARGAS_RAW={},CARGAS=[];
+let HISTROWS=null,CARGAS_RAW={},CARGAS=[],HM=new Set();
 async function loadAll(){
   if(HISTROWS===null){
     const h=ROL==='central'?null:await loadHist();HISTROWS=[];
@@ -641,15 +645,18 @@ async function loadAll(){
       SERIES=h.series||{};OFICIAL=h.oficial||null;SNIF_SEED=h.snif||[];SNIF_CORTE=h.snifCorte||'';
     }
     CARGAS=[];
-    Object.keys(CARGAS_RAW||{}).filter(k=>/^carga-/.test(k)).forEach(k=>{try{const c=JSON.parse(CARGAS_RAW[k]);(c.rows||[]).forEach((it,i)=>HISTROWS.push(Object.assign({src:'hist',id:'CA-'+k.slice(6).toUpperCase()+'-'+pad(i+1,4),carga:k},it)));CARGAS.push({clave:k,n:(c.rows||[]).length,meta:c.meta||{}})}catch(e){}});
+    Object.keys(CARGAS_RAW||{}).filter(k=>/^carga-/.test(k)).forEach(k=>{try{const c=JSON.parse(CARGAS_RAW[k]);(c.rows||[]).forEach((it,i)=>HISTROWS.push(Object.assign({src:'hist',id:it.num||('CA-'+k.slice(6).toUpperCase()+'-'+pad(i+1,4)),carga:k},it)));CARGAS.push({clave:k,n:(c.rows||[]).length,meta:c.meta||{}})}catch(e){}});
+    /* las cargas manuales sin consecutivo reciben EMFM-AAAA-NNNNN (misma numeración del sistema) */
+    if(CARGAS.length&&!window._fmNum&&(esMaster()||puedeF('historico'))&&HISTROWS.some(r=>r.carga&&!r.num&&/^\d{4}-/.test(r.fecha||''))){window._fmNum=1;try{const g=need(await call('cargaNumerar',{},{ms:180000}));if(g.asignados){window._fmNum=0;CARGAS_RAW={};HISTROWS=null;return loadAll()}}catch(e){}}
   }
-  if(HISTROWS&&HISTROWS.length&&!window._nb){window._nb=1;try{const mx={};HISTROWS.forEach(r=>{const y=String(r.fecha||'').slice(0,4);if(!/^\d{4}$/.test(y))return;const m=/^HI-\d{4}-(\d+)$/.exec(r.id||'');mx[y]=mx[y]||{hi:0,ca:0};if(m)mx[y].hi=Math.max(mx[y].hi,+m[1]);else mx[y].ca++});
+  if(HISTROWS&&HISTROWS.length&&!window._nb){window._nb=1;try{const mx={};HISTROWS.forEach(r=>{const y=String(r.fecha||'').slice(0,4);if(!/^\d{4}$/.test(y))return;const m=/^HI-\d{4}-(\d+)$/.exec(r.id||'');mx[y]=mx[y]||{hi:0,ca:0};if(m)mx[y].hi=Math.max(mx[y].hi,+m[1]);else if(!/^EMFM-/.test(r.id||''))mx[y].ca++});
     Object.keys(mx).forEach(y=>{const n=mx[y].hi+mx[y].ca;if(n>0&&!/^HI-/.test(y))call('numBase',{anio:y,n}).catch(()=>{})})}catch(e){}}
   const l=need(await call('lista',{desde:LAST}));MODIF=l.modif||MODIF;
   l.regs.forEach(o=>{REGS.set(o.tmp,o);LAST=Math.max(LAST,o.actualizado||0)});
   if(Array.isArray(l.tmps)){const vivos=new Set(l.tmps);[...REGS.keys()].forEach(k=>{if(!vivos.has(k))REGS.delete(k)})}   /* eliminados: salen de la estadística */
   if(ROL!=='central')try{const p=need(await call('personalGet'));ROSTER=(p.personal||[]).map(x=>({...x,nombre:String(x.nombre),cedula:String(x.cedula||''),activo:String(x.activo).toLowerCase()!=='no',operativo:String(x.operativo).toLowerCase()!=='no'}))}catch(e){}
-  const rows=HISTROWS.slice();
+  HM=new Set(l.hm||HM);   /* filas del histórico / carga manual que ya son registros del sistema */
+  const rows=HISTROWS.filter(x=>!HM.has(x.id));
   REGS.forEach(o=>{if(o.cat&&o.fecha&&!o.anulado&&o.estado==='final')rows.push(toRow(o))});
   rows.sort((a,b)=>(a.fecha+(a.hora||'')).localeCompare(b.fecha+(b.hora||'')));
   ALL=rows;
@@ -882,7 +889,7 @@ async function informe(btn){
         const fp=await paraDocx(got,x=>x.desc||tc(r.cat));
         if(fp.length){items.push({titulo:tituloFoto(r),fotos:fp});ph+=fp.length}
       }
-      const P=25,partes=Math.ceil(items.length/P);
+      let dstF=null;const P=25,partes=Math.ceil(items.length/P);
       for(let i=0;i<partes;i++){
         m.textContent='Armando registro fotográfico '+(i+1)+' de '+partes+'…';
         z.file(dir+'3 REGISTRO FOTOGRAFICO - '+per.file+(partes>1?' (parte '+(i+1)+' de '+partes+')':'')+'.docx',await GEN.fotograficoMulti(JSZip,await tpl('registro_fotografico.docx'),items.slice(i*P,(i+1)*P)));
@@ -1047,7 +1054,7 @@ function drawVivo(){
       L.circle([p.lat,p.lon],{radius:Math.max(p.acc||0,5),color:viejo?'#999':'#2b7fb8',weight:1,fillOpacity:.08}).addTo(MVL);pts.push([p.lat,p.lon])});
     sosList().forEach(a=>{if(okNum(a.lat)){L.circleMarker([a.lat,a.lon],{radius:14,color:'#d62a1c',weight:3,fillOpacity:.25}).bindTooltip('SOS · '+esc(a.por)).addTo(MVL);pts.push([a.lat,a.lon])}});
     llamList().forEach(a=>{if(okNum(a.lat)){L.circleMarker([a.lat,a.lon],{radius:12,color:'#1f9d55',weight:3,fillOpacity:.2}).bindTooltip('Llamado · '+esc(a.msg)).addTo(MVL);pts.push([a.lat,a.lon])}});
-    if(pts.length&&!MV._fitDone){MV.fitBounds(pts,{maxZoom:15,padding:[30,30]});MV._fitDone=true}}
+    if(!MV._fitDone){const p2=soloLU(pts);if(p2.length)MV.fitBounds(p2,{maxZoom:15,padding:[30,30]});else MV.setView(LU_C,13);if(pts.length)MV._fitDone=true}}
   const t=$('vivo-tab');t.innerHTML='';
   if(!ps.length){t.innerHTML='<tr><td>Ninguna unidad está compartiendo su ubicación ahora. La ubicación empieza sola cuando el bombero abre la aplicación y se corta si pulsa «Detener».</td></tr>';}
   else{
@@ -1553,7 +1560,7 @@ function snifItems(from,to){
     const fin=o.hfin&&o.hora&&o.hfin<o.hora?nextDay(o.fecha):o.fecha;
     return {id:maxId+1+i,vereda:String(o.bar||'SIN DATO').toUpperCase(),prot:inc.prot==='SI'?'SI':'NO',protNom:inc.protNom||'',fini:o.fecha,hini:o.hora,ffin:fin,hfin:o.hfin||o.hora,tipo:inc.tipo,causa:inc.causa,areaTipo:inc.areaTipo,area:isNaN(area)?null:area,obs:String(o.desc||'').slice(0,480),lat:o.lat,lon:o.lon}}).filter(x=>x.fini>=from&&x.fini<=to);
   /* incendios forestales cargados a mano en «Cargar información de emergencias» */
-  const cargados=ALL.filter(r=>r.src!=='app'&&/^CA-/.test(String(r.id))&&!r.anulado&&r.cat==='INCENDIO FORESTAL'&&r.fecha>=from&&r.fecha<=to).map((r,i)=>{
+  const cargados=ALL.filter(r=>r.src!=='app'&&r.carga&&!r.anulado&&r.cat==='INCENDIO FORESTAL'&&r.fecha>=from&&r.fecha<=to).map((r,i)=>{
     const area=parseFloat(String(r.area==null?'':r.area).replace(',','.'));
     return {vereda:String(r.bar||r.dir||'SIN DATO').toUpperCase(),prot:'NO',protNom:'',fini:r.fecha,hini:r.hora||'',ffin:r.fecha,hfin:r.hora||'',tipo:undefined,causa:undefined,areaTipo:undefined,area:isNaN(area)?null:area,obs:String(r.desc||'').slice(0,480),lat:r.lat,lon:r.lon}}).filter(x=>!seed.some(y=>y.fini===x.fini&&String(y.vereda||'').toUpperCase()===x.vereda));
   return {items:seed.concat(items,cargados),lonNeg};
@@ -1699,8 +1706,35 @@ async function admGfm(){
     }catch(e){msg.textContent=humanErr(e)}};
   setBoxS('gfm',card(H('h3',{},'Conexión con su Formulario de Google'),
     H('ol',{className:'derived'},...['Abra su formulario con la MISMA cuenta de Google con la que creó este script y copie el enlace de EDICIÓN (el que termina en /edit, no el de «responder»).','Péguelo aquí y guárdelo.','Pulse «Leer las preguntas» para comprobar que el programa lo puede abrir y asignar cada pregunta a su dato.','Si dice que no tiene permiso: comparta el formulario, como editor, con la cuenta que aparece en Diagnóstico.'].map(x=>H('li',{},x))),
-    lbl('Enlace de edición del formulario',url),H('div',{className:'dl'},sv,rd),msg,box));
+    lbl('Enlace de edición del formulario',url),H('div',{className:'dl'},sv,rd),msg,box,formImportUI()));
 }
+/* registros que se llenaron directo en el Formulario de Google y no están en el sistema */
+function formImportUI(){
+  const w=H('div',{className:'card',style:'margin-top:14px'}),ms=H('div',{className:'derived',role:'status'}),lista=H('div'),est=H('div',{className:'derived'});
+  const hace=n=>{const d=new Date(Date.now()-n*86400000);return d.toISOString().slice(0,10)};
+  const desde=H('input',{type:'date',value:hace(7)});
+  const rv=H('button',{className:'btn alt sm',textContent:'Revisar lo que falta'}),tg=H('label',{className:'derived'}),ck=H('input',{type:'checkbox'});
+  tg.append(ck,' Revisar el formulario cada hora e importar automáticamente lo nuevo (desde el momento en que se active)');
+  const ms2=d=>new Date(d+'T00:00:00-05:00').getTime();
+  const pintaEst=r=>{est.textContent=r.auto?('Revisión automática ACTIVA desde '+new Date(r.desde).toLocaleString('es-CO')+(r.ultimo?'. Última importación: '+new Date(r.ultimo).toLocaleString('es-CO')+' ('+r.ultimoN+' registro(s)).':'.')):'Revisión automática apagada.';ck.checked=!!r.auto};
+  call('formImportar',{modo:'estado'}).then(r=>{if(r&&r.ok)pintaEst(r)}).catch(()=>{});
+  ck.onchange=async()=>{try{pintaEst(need(await call('formImportar',{modo:'auto',on:ck.checked})))}catch(e){ms.textContent=humanErr(e);ck.checked=!ck.checked}};
+  rv.onclick=async()=>{ms.textContent='Revisando el formulario…';lista.innerHTML='';
+    try{
+      const r=need(await call('formImportar',{modo:'ver',desde:ms2(desde.value)},{ms:90000}));
+      ms.textContent=r.pend.length?('Hay '+r.pend.length+' respuesta(s) del formulario que NO están en el sistema ('+r.dup+' ya estaban; '+r.revisadas+' revisadas).'):('No falta nada: las '+r.revisadas+' respuesta(s) revisadas ya están en el sistema.');
+      if(!r.pend.length)return;
+      const t=H('table');t.innerHTML='<tr><th></th><th>Fecha</th><th>Incidente o actividad</th><th>Lugar</th><th>Coordenadas</th></tr>';
+      const cks=[];r.pend.forEach(x=>{const c=H('input',{type:'checkbox',checked:true});cks.push([c,x.id]);const tr=H('tr');tr.append(H('td',{},c),H('td',{},x.fecha),H('td',{},x.cat||'—'),H('td',{},[x.dir,x.bar].filter(Boolean).join(' · ')||'—'),H('td',{},x.coord?'sí':'no'));t.append(tr)});
+      const im=H('button',{className:'btn',textContent:'Importar las seleccionadas'});
+      im.onclick=async()=>{im.disabled=true;try{const ids=cks.filter(a=>a[0].checked).map(a=>a[1]);if(!ids.length){ms.textContent='Marque al menos una.';return}
+        const g=need(await call('formImportar',{modo:'importar',desde:ms2(desde.value),ids},{ms:180000}));
+        ms.textContent='Se importaron '+g.n+' registro(s): '+g.num.join(', ')+'. Ya aparecen en Registros y en las estadísticas.'+(g.quedan?' Quedan '+g.quedan+' más: vuelva a revisar.':'');lista.innerHTML='';try{await loadAll();renderPanel()}catch(e){}
+      }catch(e){ms.textContent=humanErr(e)}finally{im.disabled=false}};
+      lista.append(H('div',{className:'scroll'},t),H('div',{className:'dl'},im));
+    }catch(e){ms.textContent=humanErr(e)}};
+  w.append(H('h4',{},'Registros que quedaron solo en el Formulario'),H('p',{className:'derived'},'Revisa el formulario y trae al sistema lo que se llenó allí sin pasar por la app (queda con consecutivo EM-AAAA-NNNNN y aparece en estadísticas y reportes). No duplica lo que ya está.'),lbl('Revisar desde',desde),H('div',{className:'dl'},rv),ms,lista,tg,est);
+  return w}
 
 /* --- histórico --- */
 function admHis(){
@@ -2106,8 +2140,8 @@ async function chatPoll(){
 /* ---------- copias automáticas: Drive y carpeta del computador ---------- */
 const IDB_PC='cbv-pc';
 function idbPC(){return new Promise((res,rej)=>{const q=indexedDB.open(IDB_PC,1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
-async function pcGet(){try{const db=await idbPC();return await new Promise(r=>{const g=db.transaction('k').objectStore('k').get('dir');g.onsuccess=()=>r(g.result||null);g.onerror=()=>r(null)})}catch(e){return null}}
-async function pcSet(h){const db=await idbPC();await new Promise(r=>{const t=db.transaction('k','readwrite');t.objectStore('k').put(h,'dir');t.oncomplete=r})}
+async function pcGet(k){try{const db=await idbPC();return await new Promise(r=>{const g=db.transaction('k').objectStore('k').get(k||'dir');g.onsuccess=()=>r(g.result||null);g.onerror=()=>r(null)})}catch(e){return null}}
+async function pcSet(h,k){const db=await idbPC();await new Promise(r=>{const t=db.transaction('k','readwrite');if(h)t.objectStore('k').put(h,k||'dir');else t.objectStore('k').delete(k||'dir');t.oncomplete=r})}
 async function pcPermiso(h,ask){try{let p=await h.queryPermission({mode:'readwrite'});if(p!=='granted'&&ask)p=await h.requestPermission({mode:'readwrite'});return p==='granted'}catch(e){return false}}
 const limpiaNom=s=>String(s||'').replace(/[\\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80);
 async function escribirPC(dir,nombre,data){const f=await dir.getFileHandle(nombre,{create:true});const w=await f.createWritable();await w.write(data instanceof Blob?data:new Blob([data]));await w.close()}
@@ -2285,11 +2319,36 @@ showDetail=async function(r){
   b.onclick=()=>run($('d-msg'),async()=>{await save('CONSTANCIA DE ATENCION '+r.id+'.docx',await constanciaBlob(r))});
   (d.querySelector('.dl:last-of-type')||d).append(b);
 };
+/* ---------- carpeta de descarga de reportes: crea sola «1- ENERO 2026», «2- FEBRERO 2026»… ---------- */
+const MESES_RC=['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
+function carpetaMesRep(per){
+  const a=String(per.from||'').slice(0,7),b=String(per.to||'').slice(0,7),ok=x=>/^\d{4}-\d{2}$/.test(x);
+  if(ok(a)&&ok(b)){
+    const y1=a.slice(0,4),y2=b.slice(0,4),m1=+a.slice(5),m2=Math.min(12,+b.slice(5));
+    if(a===b||(y1===y2&&m1===m2))return m1+'- '+MESES_RC[m1-1]+' '+y1;
+    if(y1===y2)return m1+'-'+m2+'- '+MESES_RC[m1-1]+' A '+MESES_RC[m2-1]+' '+y1;
+  }
+  return 'VARIOS PERIODOS - '+limpiaNom(per.label||per.file);
+}
+async function repPermisoPrep(){try{const h=await pcGet('rep');if(h)return await pcPermiso(h,true)}catch(e){}return false}
+/* guarda en la carpeta elegida (subcarpeta del mes); si no hay carpeta o permiso, se descarga normal */
+async function saveRep(name,data,per){
+  try{const h=await pcGet('rep');
+    if(h&&await pcPermiso(h,false)){const dir=await h.getDirectoryHandle(carpetaMesRep(per),{create:true});await escribirPC(dir,String(name).replace(/[\\\/:*?"<>|]+/g,' '),data);return h.name+' / '+carpetaMesRep(per)}}
+  catch(e){}
+  await save(name,data);return null}
+async function rcEstadoUI(){const h=await pcGet('rep'),e=$('rc-est'),q=$('rc-quit');if(!e)return;if(h){e.textContent='Carpeta: «'+h.name+'» · se crea una subcarpeta por mes automáticamente.';q.hidden=false}else{e.textContent='Los reportes se descargan en la carpeta normal del navegador.';q.hidden=true}}
+function rcBind(){
+  const b=$('rc-pick');if(!b||b._b)return;b._b=1;
+  b.onclick=async()=>{if(!window.showDirectoryPicker){$('rc-est').textContent='Este navegador no permite elegir una carpeta. Use Chrome o Edge en el computador.';return}
+    try{const h=await window.showDirectoryPicker({mode:'readwrite',id:'cbv-reportes'});await pcSet(h,'rep');await rcEstadoUI()}catch(e){if(e&&e.name!=='AbortError')$('rc-est').textContent='No se pudo elegir la carpeta.'}};
+  $('rc-quit').onclick=async()=>{await pcSet(null,'rep');await rcEstadoUI()};
+  rcEstadoUI()}
 /* ---------- informes separados ---------- */
 async function repComandancia(btn){const per=period(),f=filtroTxt(),m=$('dlmsg'),rows=CUR.slice();if(!rows.length){m.textContent='No hay registros con estos filtros.';return}
   btn.disabled=true;await run(m,async()=>{await save('REPORTE COMANDANCIA - '+per.file+'.xlsx',await GEN.comandancia(JSZip,await tpl('comandancia.xlsx'),{rows,titulo:per.titulo+(f?' · '+f:'')}));m.textContent='Listo: reporte de Comandancia.'});btn.disabled=false}
 async function repActividades(btn){const per=period(),f=filtroTxt(),m=$('dlmsg'),rows=CUR.slice();if(!rows.length){m.textContent='No hay registros con estos filtros.';return}
-  btn.disabled=true;await run(m,async()=>{await save('REGISTRO DE ACTIVIDADES - '+per.file+'.xlsx',await GEN.actividades(JSZip,await tpl('actividades.xlsx'),{rows,titulo:'REGISTRO DE ACTIVIDADES: '+per.label.toUpperCase()+(f?' · '+f:'')}));m.textContent='Listo: registro de actividades para la alcaldía.'});btn.disabled=false}
+  btn.disabled=true;await run(m,async()=>{const dst=await saveRep('REGISTRO DE ACTIVIDADES - '+per.file+'.xlsx',await GEN.actividades(JSZip,await tpl('actividades.xlsx'),{rows,titulo:'REGISTRO DE ACTIVIDADES: '+per.label.toUpperCase()+(f?' · '+f:'')}),per);m.textContent='Listo: registro de actividades para la alcaldía.'+(dst?' Guardado en «'+dst+'».':'')});btn.disabled=false}
 async function repFotografico(btn){
   const per=period(),m=$('dlmsg'),rows=CUR.filter(r=>r.src==='app'&&r.nfotos);
   if(!rows.length){m.textContent='En este periodo no hay emergencias con fotografías.';return}
@@ -2303,8 +2362,8 @@ async function repFotografico(btn){
       items.push({titulo:tituloFoto(r),fotos:ph});
     }
     const P=25,partes=Math.ceil(items.length/P);
-    for(let i=0;i<partes;i++){m.textContent='Armando el documento '+(i+1)+' de '+partes+'…';await save('REGISTRO FOTOGRAFICO - '+per.file+(partes>1?' (parte '+(i+1)+' de '+partes+')':'')+'.docx',await GEN.fotograficoMulti(JSZip,await tpl('registro_fotografico.docx'),items.slice(i*P,(i+1)*P)))}
-    m.textContent='Listo: '+items.length+' emergencia(s), una página por emergencia con hasta 3 fotografías.';
+    for(let i=0;i<partes;i++){m.textContent='Armando el documento '+(i+1)+' de '+partes+'…';dstF=await saveRep('REGISTRO FOTOGRAFICO - '+per.file+(partes>1?' (parte '+(i+1)+' de '+partes+')':'')+'.docx',await GEN.fotograficoMulti(JSZip,await tpl('registro_fotografico.docx'),items.slice(i*P,(i+1)*P)),per)}
+    m.textContent='Listo: '+items.length+' emergencia(s), una página por emergencia con hasta 3 fotografías.'+(dstF?' Guardado en «'+dstF+'».':'');
   });
   btn.disabled=false;
 }
@@ -2328,7 +2387,8 @@ async function repEstadistica(btn){
   btn.disabled=false;
 }
 function bindInformes(){
-  const map={'rp-fa':async b=>{b.disabled=true;await repFotografico({});await repActividades({});b.disabled=false},'rp-com':repComandancia,'rp-est':repEstadistica};
+  rcBind();
+  const map={'rp-fa':async b=>{b.disabled=true;await repPermisoPrep();await repFotografico({});await repActividades({});b.disabled=false},'rp-com':repComandancia,'rp-est':repEstadistica};
   Object.keys(map).forEach(id=>{const b=$(id);if(b&&!b._b){b._b=1;b.onclick=()=>map[id](b)}});
 }
 
@@ -2858,13 +2918,16 @@ function drawVivo(){
       L.circleMarker([u.ult.lat,u.ult.lon],{radius:6,color:'#777',weight:2,dashArray:'3',fillOpacity:.1}).bindTooltip('<b>'+esc(u.n)+'</b><br>Última ubicación conocida · '+fechaHora(u.ult.t)).addTo(MVL)});
     sosList().forEach(a=>{if(okNum(a.lat)){L.circleMarker([a.lat,a.lon],{radius:14,color:'#d62a1c',weight:3,fillOpacity:.25}).bindTooltip('SOS · '+esc(a.por)).addTo(MVL);pts.push([a.lat,a.lon])}});
     llamList().forEach(a=>{if(okNum(a.lat)){L.circleMarker([a.lat,a.lon],{radius:12,color:'#1f9d55',weight:3,fillOpacity:.2}).bindTooltip('Llamado · '+esc(a.msg)).addTo(MVL);pts.push([a.lat,a.lon])}});
-    if(pts.length&&!MV._fitDone){MV.fitBounds(pts,{maxZoom:15,padding:[30,30]});MV._fitDone=true}}
+    if(!MV._fitDone){const p2=soloLU(pts);if(p2.length)MV.fitBounds(p2,{maxZoom:15,padding:[30,30]});else MV.setView(LU_C,13);if(pts.length)MV._fitDone=true}}
   const t=$('vivo-tab');if(t)t.innerHTML='';
   drawLlamados();drawUnidades();drawPend();
 }
 function enVivoTab(on){if(on){initMapVivo();drawVivo();pollVivo();pollPend()}}
 
 /* ---------- capas de mapa: calles, topográfico y satélite ---------- */
+/* el mapa siempre abre sobre el municipio de La Unión (Valle del Cauca); los puntos lejanos (otros municipios) no mueven la vista */
+var LU_C=[4.5333,-76.0999];
+function soloLU(pts,km){km=km||25;try{return (pts||[]).filter(function(p){var a=Array.isArray(p)?p[0]:p.lat,b=Array.isArray(p)?p[1]:(p.lng!=null?p.lng:p.lon);return isFinite(a)&&isFinite(b)&&L.latLng(a,b).distanceTo(L.latLng(LU_C[0],LU_C[1]))<=km*1000})}catch(e){return pts||[]}}
 function capasBase(map){
   if(!map||map._capas||typeof L==='undefined')return;map._capas=1;
   const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
@@ -2977,7 +3040,7 @@ function ubicCentral(tmp,previa){
     const poner=(la,lo,c)=>{UBC.lat=+la;UBC.lon=+lo;pI();if(UBC.map){if(!UBC.mk){UBC.mk=L.marker([UBC.lat,UBC.lon],{draggable:true}).addTo(UBC.map);UBC.mk.on('dragend',()=>{const q=UBC.mk.getLatLng();UBC.lat=q.lat;UBC.lon=q.lng;pI()})}else UBC.mk.setLatLng([UBC.lat,UBC.lon]);if(c)UBC.map.setView([UBC.lat,UBC.lon],Math.max(UBC.map.getZoom(),16))}};
     if(UBC.map){try{UBC.map.remove()}catch(e){}UBC.map=null;UBC.mk=null}
     if(typeof L==='undefined')$('uc-map').innerHTML='<p class="derived" style="padding:12px">El mapa necesita conexión a internet. Puede pegar las coordenadas.</p>';
-    else{UBC.map=L.map('uc-map').setView(UBC.lat!=null?[UBC.lat,UBC.lon]:[4.53,-76.1],UBC.lat!=null?17:12);capasBase(UBC.map);UBC.map.on('click',e=>poner(e.latlng.lat,e.latlng.lng,false));if(UBC.lat!=null)poner(UBC.lat,UBC.lon,false);setTimeout(()=>UBC.map&&UBC.map.invalidateSize(),150)}
+    else{UBC.map=L.map('uc-map').setView(UBC.lat!=null?[UBC.lat,UBC.lon]:LU_C,UBC.lat!=null?17:12);capasBase(UBC.map);UBC.map.on('click',e=>poner(e.latlng.lat,e.latlng.lng,false));if(UBC.lat!=null)poner(UBC.lat,UBC.lon,false);setTimeout(()=>UBC.map&&UBC.map.invalidateSize(),150)}
     pI();
     $('uc-p').oninput=()=>{const c=parseCoord($('uc-p').value);if(c&&coordValidaC(c.lat,c.lon)){poner(c.lat,c.lon,true);$('uc-p').style.borderColor='var(--ok)'}else $('uc-p').style.borderColor=''};
     const bus=async()=>{const q=$('uc-q').value.trim();const r=$('uc-r');if(q.length<3){r.textContent='Escriba al menos 3 letras.';return}r.textContent='Buscando…';
@@ -5089,7 +5152,7 @@ document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closes
 {const sdF=showDetail;showDetail=async function(r){
   const rr=await sdF.apply(this,arguments);
   try{
-    const d=$('detail');if(!d||d.hidden||!r||r.eliminado)return rr;
+    const d=$('detail');if(!d||d.hidden||!r||r.eliminado||r.src!=='app')return rr;
     const txt=b=>(b.textContent||'').trim();
     const bs=[...d.querySelectorAll('button')].filter(b=>!b.closest('#d-form')&&!b.closest('#d-tl')&&!b.closest('.ubic')&&!b.closest('#d-ub'));
     const pick=f=>bs.find(f);
@@ -5125,6 +5188,52 @@ document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closes
     (ref?ref.after(bar):d.append(bar));
     d.querySelectorAll('.dl').forEach(v=>{if(!v.children.length)v.remove()});
     viejos.forEach(v=>{if(v&&v!==bar&&v.id!=='d-form'&&!v.children.length&&v.id!=='detail')v.remove()});
+  }catch(e){console.error(e)}
+  return rr}}
+/* ---------- registros cargados manualmente o del histórico: los mismos botones del detalle ---------- */
+{const sdH=showDetail;showDetail=async function(r){
+  const rr=await sdH.apply(this,arguments);
+  try{
+    const d=$('detail');if(!d||d.hidden||!r)return rr;
+    /* X para cerrar el detalle (todos los registros), al frente del consecutivo, el nombre y el estado */
+    {const h3=d.querySelector('.detail>h3');if(h3&&!h3.querySelector('#d-x')){const sp=document.createElement('span');while(h3.firstChild)sp.append(h3.firstChild);h3.style.cssText='display:flex;justify-content:space-between;align-items:flex-start;gap:10px';h3.append(sp);
+      const x=document.createElement('button');x.type='button';x.id='d-x';x.className='btn alt sm';x.textContent='✕';x.title='Cerrar la información';x.setAttribute('aria-label','Cerrar la información del registro');x.style.cssText='flex:none;min-width:36px';x.onclick=()=>{d.hidden=true;d.innerHTML=''};h3.append(x)}}
+    if(r.src==='app'||!esMaster()||r.eliminado)return rr;
+    const falta=(...c)=>{const f=[];if(c.includes('cat')&&!r.cat)f.push('la categoría');if(c.includes('fecha')&&!r.fecha)f.push('la fecha');if(c.includes('lugar')&&!r.dir&&!r.bar)f.push('la dirección o el barrio');return f};
+    const aviso=t=>{const m=$('d-msg');if(m)m.textContent=t;toast(t,1)};
+    const pide=(accion,...c)=>{const f=falta(...c);if(f.length){aviso('No se puede '+accion+': a este registro le falta '+f.join(' y ')+'. Complételo primero en «Corregir datos».');return false}return true};
+    /* lo convierte en registro completo del sistema (conserva su consecutivo EMFM) y ejecuta el botón equivalente */
+    const convertir=async(rx,etiqueta)=>{
+      if(!pide('usar esta función','cat','fecha'))return;
+      if(!confirm('Este registro fue cargado manualmente (o viene del histórico).\n\nPara usar «'+etiqueta+'» se convierte en un registro completo del sistema, con fotos, Drive y correcciones. Conserva su consecutivo y NO se duplica en la estadística.\n\n¿Continuar?'))return;
+      const m=$('d-msg');if(m)m.textContent='Preparando el registro…';
+      try{const g=need(await call('histMaterializar',{id:r.id,row:{cat:r.cat,tipo:r.tipo,fecha:r.fecha,hora:r.hora,dir:r.dir,bar:r.bar,desc:r.desc,uni:r.uni,veh:r.veh,durmin:r.durmin,area:r.area,lat:r.lat,lon:r.lon,num:r.num||(/^EMFM-/.test(String(r.id))?r.id:'')}},{ms:60000}));
+        await loadAll();refreshSelectors&&refreshSelectors();renderPanel();const o=REGS.get(g.tmp);if(!o)throw new Error('No apareció el registro convertido. Actualice la página.');
+        await showDetail(toRow(o));const m2=$('d-msg');if(m2)m2.textContent='Registro '+g.num+' listo.';
+        if(rx){const b=[...document.querySelectorAll('#d-acc button')].find(x=>rx.test((x.textContent||'').trim()));if(b)b.click();else if(m2)m2.textContent+=' Esa función no está disponible para este registro.'}
+      }catch(e){aviso('No se pudo convertir el registro: '+humanErr(e))}};
+    const bPrint=$('d-print'),bRep=$('d-rep');
+    const nuevo=(t,fn)=>{const b=document.createElement('button');b.type='button';b.className='btn alt sm';b.textContent=t;b.onclick=fn;return b};
+    const menu=(tit,ops)=>()=>dlg('<h3>'+esc(tit)+'</h3><div class="dl" style="flex-direction:column;align-items:stretch">'+ops.map((o,i)=>'<button class="btn alt" id="mn-'+i+'">'+esc(o[0])+'</button>').join('')+'</div><div class="dl" style="margin-top:10px"><button class="btn alt" id="mn-x">Cerrar</button></div>',()=>{ops.forEach((o,i)=>{$('mn-'+i).onclick=()=>{dlgCerrar();o[1]()}});$('mn-x').onclick=dlgCerrar});
+    const b1=nuevo('Imprimir reporte',()=>{if(pide('imprimir el reporte','cat','fecha','lugar')&&bPrint)bPrint.click()});b1.className='btn sm';
+    const b2=nuevo('👁 Previsualizar reporte',()=>{if(pide('previsualizar el reporte','cat','fecha','lugar'))convertir(/Previsualizar/,'Previsualizar reporte')});
+    const b3=nuevo('Generar Reportes',()=>{});
+    b3.onclick=menu('Generar Reportes',[
+      ['Reporte de Emergencias (.xlsx)',()=>{if(pide('generar el reporte','cat','fecha','lugar')&&bRep)bRep.click()}],
+      ['Registro fotográfico (.docx)',()=>aviso('Este registro no tiene fotos todavía. Agréguelas con «+ Añadir foto» y luego genere el registro fotográfico.')],
+      ['Constancia de atención (.docx)',async()=>{if(!pide('generar la constancia','cat','fecha','lugar'))return;await convertir(/Generar Reportes/,'Constancia de atención');setTimeout(()=>{const b=[...document.querySelectorAll('#dlg button,dialog button')].find(x=>/^Constancia/.test((x.textContent||'').trim()));if(b)b.click()},400)}]]);
+    const b4=nuevo('Información de la emergencia',()=>aviso('Este registro fue cargado manualmente: no está vinculado a un llamado de emergencia, así que no hay más información que mostrar. Si corresponde a un llamado, use «Consecutivo y vincular a una emergencia».'));
+    const b5=nuevo('Consecutivo y vincular a una emergencia',()=>convertir(/^Consecutivo y|^Cambiar consecutivo|^V/,'Consecutivo y vincular a una emergencia'));
+    const b6=nuevo('Guardar en Drive y en el PC',()=>{if(pide('guardar en Drive','cat','fecha'))convertir(/^Guardar en Drive/,'Guardar en Drive y en el PC')});
+    const b7=nuevo('Corregir datos',()=>convertir(/^Corregir datos/,'Corregir datos'));
+    const b8=nuevo('Eliminar registro',()=>convertir(/^Eliminar registro/,'Eliminar registro'));
+    let bar=d.querySelector('#d-acc');if(bar)bar.remove();
+    bar=document.createElement('div');bar.id='d-acc';bar.className='accbar';bar.setAttribute('role','group');bar.setAttribute('aria-label','Acciones del registro');
+    [b1,b2,b3,b4,b5,b6,b7,b8].forEach(b=>bar.append(b));
+    const ref=d.querySelector('#dfotos');
+    if(ref){const tl=document.createElement('button');tl.type='button';tl.className='addfoto';tl.title='Añadir foto al registro';tl.innerHTML='<b aria-hidden="true">+</b><span>Añadir foto</span>';
+      tl.onclick=async()=>{await convertir(null,'Añadir foto');const m=$('d-msg');if(m&&!/No se pudo/.test(m.textContent))m.textContent='Registro listo: ahora pulse «+ Añadir foto» para subir las fotos.'};ref.append(tl);ref.after(bar)}else d.append(bar);
+    const viejo=[...d.querySelectorAll('.dl')].find(x=>x.contains(bPrint)||x.contains(bRep));if(viejo&&viejo!==bar){[...viejo.children].forEach(c=>{if(c!==bPrint&&c!==bRep)c.remove()});bPrint&&bPrint.remove();bRep&&bRep.remove();if(!viejo.children.length)viejo.remove()}
   }catch(e){console.error(e)}
   return rr}}
 $('flogin').onsubmit=login;$('docs-bulk').onclick=docsBulk;

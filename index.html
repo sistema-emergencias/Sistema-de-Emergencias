@@ -10,6 +10,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="CBV Registro">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -602,12 +604,20 @@ function show(v){
 
 /* ---------- comunicación con la central ---------- */
 let MOT_CLAVE='';
-async function call(a,extra,clave){
+/* consultas de fondo (avisos, chat, lista…): van con prioridad baja y, si la misma ya está en camino, no se repite: así no estorban lo que la persona acaba de tocar */
+const BG_ACC=new Set(['alertas','notifGet','chatGet','misRegs','latido','despMias','repPend','misEliminados','emergActivas','bitLive','mapaEmerg','vivo','rutasLista']),BG_VUELO={};
+function call(a,extra,clave){
+  if(!BG_ACC.has(a))return call0(a,extra,clave);
+  const k=a+'|'+JSON.stringify(extra||{})+'|'+(clave?1:0);
+  if(BG_VUELO[k])return BG_VUELO[k];
+  const p=call0(a,extra,clave,true);BG_VUELO[k]=p;const lim=()=>{delete BG_VUELO[k]};p.then(lim,lim);return p;
+}
+async function call0(a,extra,clave,bajo){
   if(!CFG.SCRIPT_URL)throw new Error('sin_url');
   const tok0=AJ.t;
   const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),75000);
   try{
-    const r=await fetch(CFG.SCRIPT_URL,{method:'POST',body:JSON.stringify({...(clave?{k:clave,por:AJ.nombre}:authBody()),a,...(extra||{})}),headers:{'Content-Type':'text/plain;charset=utf-8'},signal:ctl.signal,redirect:'follow'});
+    const r=await fetch(CFG.SCRIPT_URL,{method:'POST',body:JSON.stringify({...(clave?{k:clave,por:AJ.nombre}:authBody()),a,...(extra||{})}),headers:{'Content-Type':'text/plain;charset=utf-8'},signal:ctl.signal,redirect:'follow',...(bajo?{priority:'low'}:{})});
     const txt=await r.text();let j;
     try{j=JSON.parse(txt)}catch(e){const er=new Error(/<\s*(html|!doctype)/i.test(txt)?'html':'respuesta');er.snip=txt.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,160);throw er}
     online=true;
@@ -2060,7 +2070,7 @@ function abrirMapaVista(){
   const c=$('mapbox');
   if(!window.L){c.innerHTML='<p class="derived" style="padding:12px">El mapa necesita conexión a internet la primera vez. Abajo puede ver las coordenadas y abrirlas en Google Maps.</p>'}
   else if(!MV.map){
-    MV.map=L.map('mapbox',{zoomControl:true}).setView([4.53,-76.1],13);
+    MV.map=L.map('mapbox',{zoomControl:true}).setView(LU_C,13);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(MV.map);
     MV.capa=L.layerGroup().addTo(MV.map);capasBase(MV.map);
   }
@@ -2082,7 +2092,7 @@ function pintarMapaVista(ajustar){
     if(me&&sel)L.polyline([[me.lat,me.lon],[sel.lat,sel.lon]],{color:'#d62a1c',weight:3,dashArray:'6 8'}).addTo(MV.capa);
     if(me&&sel){const br=rumboNum(me.lat,me.lon,sel.lat,sel.lon),mid=[(me.lat+sel.lat)/2,(me.lon+sel.lon)/2];
       L.marker(mid,{interactive:false,icon:L.divIcon({className:'flecha-mapa',html:'<div style="transform:rotate('+(br-90)+'deg);font-size:30px;line-height:30px;color:#d62a1c;text-shadow:0 0 3px #fff,0 0 3px #fff">➤</div>',iconSize:[30,30],iconAnchor:[15,15]})}).addTo(MV.capa)}
-    if(ajustar&&bs.length){bs.length>1?MV.map.fitBounds(bs,{padding:[40,40],maxZoom:17}):MV.map.setView(bs[0],16)}
+    if(ajustar){const b2=soloLU(bs);b2.length>1?MV.map.fitBounds(b2,{padding:[40,40],maxZoom:17}):b2.length?MV.map.setView(b2[0],16):MV.map.setView(LU_C,14)}
   }
   const box=$('mapinfo');box.innerHTML='';
   const mi=el('div','card');mi.append(el('h3','','Mi ubicación'));
@@ -2186,6 +2196,9 @@ function dlgA(html,fn){const d=$('dlg');d.innerHTML=html;if(!d.open)d.showModal(
 function dlgC(){const d=$('dlg');if(d&&d.open)d.close()}
 
 /* ---------- capas de mapa: calles, topográfico y satélite ---------- */
+/* el mapa siempre abre sobre el municipio de La Unión (Valle del Cauca); los puntos lejanos (otros municipios) no mueven la vista */
+var LU_C=[4.5333,-76.0999];
+function soloLU(pts,km){km=km||25;try{return (pts||[]).filter(function(p){var a=Array.isArray(p)?p[0]:p.lat,b=Array.isArray(p)?p[1]:(p.lng!=null?p.lng:p.lon);return isFinite(a)&&isFinite(b)&&L.latLng(a,b).distanceTo(L.latLng(LU_C[0],LU_C[1]))<=km*1000})}catch(e){return pts||[]}}
 function capasBase(map){
   if(!map||map._capas||!window.L)return;map._capas=1;
   const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
@@ -2547,7 +2560,7 @@ function mapaUbicacion(opts){
       if(centrar)UB.map.setView([UB.lat,UB.lon],Math.max(UB.map.getZoom(),16))}};
   if(!window.L){mapEl.innerHTML='<p class="derived" style="padding:12px">El mapa necesita conexión a internet. Mientras tanto puede pegar las coordenadas copiadas de otro mapa.</p>'}
   else{
-    UB.map=L.map(mapEl,{zoomControl:true}).setView(UB.lat!=null?[UB.lat,UB.lon]:(TR.last?[TR.last.lat,TR.last.lon]:[4.53,-76.1]),UB.lat!=null?17:13);
+    UB.map=L.map(mapEl,{zoomControl:true}).setView(UB.lat!=null?[UB.lat,UB.lon]:LU_C,UB.lat!=null?17:13);
     capasBase(UB.map);UB.map.on('click',e=>poner(e.latlng.lat,e.latlng.lng,false));
     if(UB.lat!=null)poner(UB.lat,UB.lon,false);
     setTimeout(()=>UB.map&&UB.map.invalidateSize(),120);
@@ -2657,9 +2670,9 @@ function medirPoligono(opts){
   };
   if(!window.L){mapEl.innerHTML='<p class="derived" style="padding:12px">El mapa necesita conexión a internet. Use la medida en hectáreas, metros cuadrados o largo por ancho.</p>'}
   else{
-    map=L.map(mapEl).setView(pts.length?pts[0]:(coordValida(D&&D.lat,D&&D.lon)?[+D.lat,+D.lon]:(TR.last?[TR.last.lat,TR.last.lon]:[4.53,-76.1])),pts.length||coordValida(D&&D.lat,D&&D.lon)?17:13);
+    map=L.map(mapEl).setView(pts.length?pts[0]:(coordValida(D&&D.lat,D&&D.lon)?[+D.lat,+D.lon]:LU_C),pts.length||coordValida(D&&D.lat,D&&D.lon)?17:13);
     capasBase(map);map.on('click',e=>{pts.push([e.latlng.lat,e.latlng.lng]);pintar()});
-    setTimeout(()=>{map&&map.invalidateSize();if(pts.length>2)map.fitBounds(pts,{padding:[30,30]})},150);
+    setTimeout(()=>{map&&map.invalidateSize();if(soloLU(pts).length>2)map.fitBounds(soloLU(pts),{padding:[30,30]})},150);
     irYo(false);
     try{if(navigator.geolocation)wid=navigator.geolocation.watchPosition(g=>ponerYo(g.coords.latitude,g.coords.longitude,g.coords.accuracy,!centrado&&!pts.length),()=>{},{enableHighAccuracy:true,maximumAge:5000})}catch(e){}
     const bY=el('button','btn alt sm','📍 Mi ubicación');bY.type='button';bY.onclick=()=>irYo(true);acts.insertBefore(bY,acts.firstChild);
@@ -3453,7 +3466,7 @@ async function mapaVivoCI(e){
     const cerrar=()=>{clearInterval(MVV.t);MVV.map&&MVV.map.remove();MVV.map=null;if($('dlg').open)$('dlg').close()};
     $('mvv-x').onclick=cerrar;$('dlg').addEventListener('close',()=>{clearInterval(MVV.t);try{MVV.map&&MVV.map.remove()}catch(x){}MVV.map=null},{once:true});
     if(!window.L){$('mvv-n').textContent='El mapa necesita conexión a internet.';return}
-    const map=L.map('mvv-map').setView(hayCoord(e)?[+e.lat,+e.lon]:[4.53,-76.1],14);MVV.map=map;capasBase(map);MVV.cap=L.layerGroup().addTo(map);
+    const map=L.map('mvv-map').setView(hayCoord(e)?[+e.lat,+e.lon]:LU_C,14);MVV.map=map;capasBase(map);MVV.cap=L.layerGroup().addTo(map);
     let ajustado=false;
     const pintar=async()=>{
       let r;try{r=await call('mapaEmerg',{id:e.id})}catch(x){r=null}
@@ -3461,7 +3474,7 @@ async function mapaVivoCI(e){
       MVV.cap.clearLayers();const pts=[];
       if(r.punto){L.marker([r.punto.lat,r.punto.lon]).addTo(MVV.cap).bindPopup('📍 '+esc(r.lugar||'Emergencia'));pts.push([r.punto.lat,r.punto.lon])}
       (r.unidades||[]).forEach(u=>{const m=L.circleMarker([u.lat,u.lon],{radius:9,color:'#b00',fillColor:'#fc0',fillOpacity:.9,weight:2}).addTo(MVV.cap);m.bindTooltip((u.veh?u.veh+' · ':'')+u.n+(u.hace>120?' (hace '+Math.round(u.hace/60)+' min)':''),{permanent:true,direction:'top'});pts.push([u.lat,u.lon])});
-      if(!ajustado&&pts.length>1){map.fitBounds(pts,{padding:[30,30],maxZoom:17});ajustado=true}
+      if(!ajustado&&soloLU(pts).length>1){map.fitBounds(soloLU(pts),{padding:[30,30],maxZoom:17});ajustado=true}
       $('mvv-n').textContent=(r.unidades||[]).length+' unidad(es) compartiendo ubicación · se actualiza cada 15 s';
     };
     pintar();MVV.t=setInterval(pintar,15000);setTimeout(()=>map.invalidateSize(),300);
