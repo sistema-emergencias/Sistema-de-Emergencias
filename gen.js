@@ -209,7 +209,7 @@
     rows.forEach((r, i) => {
       const n = i + 3, co = coordTxt(r);
       body += `<row r="${n}" ht="${altoFila([[r.cat, W[2]], [na(r.dir), W[5]], [na(r.bar), W[6]], [na(r.desc), W[7]], [na(r.veh), W[10]], [co, W[11]], [durOf(r), W[4]]])}" customHeight="1">` +
-        istr('A' + n, TX, r.id && (r.src === 'app' || /^EMFM-/.test(String(r.id))) ? r.id : 'N/A') + istr('B' + n, TX, r.tipo || 'OTROS') + istr('C' + n, TX, r.cat) + numc('D' + n, DT, serial(r.fecha)) + istr('E' + n, TX, durOf(r)) +
+        istr('A' + n, TX, r.id && (r.src === 'app' || /^EM(?:FM|FA)-/.test(String(r.id))) ? r.id : 'N/A') + istr('B' + n, TX, r.tipo || 'OTROS') + istr('C' + n, TX, r.cat) + numc('D' + n, DT, serial(r.fecha)) + istr('E' + n, TX, durOf(r)) +
         istr('F' + n, TX, na(r.dir)) + istr('G' + n, TX, na(r.bar)) + istr('H' + n, TX, na(r.desc)) + istr('I' + n, TX, na(r.area)) +
         (r.uni != null && r.uni !== '' ? numc('J' + n, TX, +r.uni) : istr('J' + n, TX, 'N/A')) + istr('K' + n, TX, na(r.veh)) + istr('L' + n, TX, co) + '</row>';
     });
@@ -1447,7 +1447,7 @@ ${fotos.length ? `<div class="sec" style="page-break-before:always">14. REGISTRO
       if (r.anulado) return;
       if (oficiales.size && !oficiales.has(norm(r.cat))) { sinFila.push(r); return; }
       const k = clave(n, r.cat, r.dir);
-      if (vistos.has(k)) { dup.push(r); if (r.id && (r.src === 'app' || /^EMFM-/.test(String(r.id))) && !consPorClave[k]) consPorClave[k] = r.id; return; }
+      if (vistos.has(k)) { dup.push(r); if (r.id && (r.src === 'app' || /^EM(?:FM|FA)-/.test(String(r.id))) && !consPorClave[k]) consPorClave[k] = r.id; return; }
       vistos.add(k); nuevos.push({ r, n });
     });
     const altStyles = (b, idx) => (b.datos.length >= 2 ? b.datos[b.datos.length >= 2 && idx % 2 ? b.datos.length - 1 : b.datos.length - 2] : b.datos[0]);
@@ -1482,7 +1482,7 @@ ${fotos.length ? `<div class="sec" style="page-break-before:always">14. REGISTRO
           const { r } = d.nuevoReg, dn = d.donante, st = col => dn && dn.cells[col] ? dn.cells[col].s : undefined;
           const lugar = UP(r.dir) || '.', bar = UP(r.bar) || '.';
           const coord = (r.lat !== '' && r.lat != null && r.lon !== '' && r.lon != null && isFinite(+r.lat) && isFinite(+r.lon)) ? GEN.gmsLat(r.lat) + ' ' + GEN.gmsLon(r.lon) : '.';
-          if (r.id && (r.src === 'app' || /^EMFM-/.test(String(r.id)))) consFila[rn] = r.id;
+          if (r.id && (r.src === 'app' || /^EM(?:FM|FA)-/.test(String(r.id)))) consFila[rn] = r.id;
           const aPart = UP(r.area); const area = !aPart || aPart === 'N/A' ? '.' : aPart;
           const cel = [txtCell('A', rn, st('A'), UP(r.tipo)), txtCell('B', rn, st('B'), UP(r.cat)), k === 0 ? vacCell('C', rn, sPrim) : vacCell('C', rn, sResto), numCell('D', rn, st('D'), d.nuevoReg.n),
             txtCell('E', rn, st('E'), UP(r.dur_txt || durTxt(r.durmin))), txtCell('F', rn, st('F'), lugar), txtCell('G', rn, st('G'), bar), txtCell('H', rn, st('H'), UP(r.desc) || '.'), txtCell('I', rn, st('I'), area),

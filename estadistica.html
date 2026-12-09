@@ -317,8 +317,6 @@ table th{position:relative}
           <p class="derived expl" style="margin:0 0 10px">Cada botón genera el documento con lo que está filtrado arriba, en el formato institucional. «Reportes en general» los reúne todos en una carpeta comprimida (.zip).</p>
           <div class="dl rp-btns"><button class="btn" id="rp-com">Reporte Comandancia</button><button class="btn" id="rp-fa">Registro fotográfico y Registro de Actividades</button><button class="btn" id="gen-snif">Incendios Forestales</button><button class="btn" id="rp-est">Estadística Global</button><button class="btn" id="gen">Reportes en general</button></div>
           <p class="derived" style="margin-top:8px" id="dlmsg"></p>
-          <div class="dl" style="align-items:center;margin-top:6px"><button class="btn alt sm" id="rc-pick">Elegir carpeta de descarga…</button><button class="btn alt sm" id="rc-quit" hidden>Quitar carpeta</button><span class="derived" id="rc-est">Los reportes se descargan en la carpeta normal del navegador.</span></div>
-          <p class="derived expl" style="margin:4px 0 0">Con una carpeta elegida, el <b>Registro fotográfico</b> y el <b>Registro de Actividades</b> se guardan directamente allí, dentro de una carpeta por mes que el sistema crea y numera sola (1- ENERO 2026, 2- FEBRERO 2026…). Funciona en Chrome o Edge en el computador.</p>
         </div>
         <div id="est-orden">
         <div class="chart" id="c-mes"><h3>Incidentes por mes</h3><div id="cm"></div></div>
@@ -1725,7 +1723,8 @@ function formImportUI(){
       ms.textContent=r.pend.length?('Hay '+r.pend.length+' respuesta(s) del formulario que NO están en el sistema ('+r.dup+' ya estaban; '+r.revisadas+' revisadas).'):('No falta nada: las '+r.revisadas+' respuesta(s) revisadas ya están en el sistema.');
       if(!r.pend.length)return;
       const t=H('table');t.innerHTML='<tr><th></th><th>Fecha</th><th>Incidente o actividad</th><th>Lugar</th><th>Coordenadas</th></tr>';
-      const cks=[];r.pend.forEach(x=>{const c=H('input',{type:'checkbox',checked:true});cks.push([c,x.id]);const tr=H('tr');tr.append(H('td',{},c),H('td',{},x.fecha),H('td',{},x.cat||'—'),H('td',{},[x.dir,x.bar].filter(Boolean).join(' · ')||'—'),H('td',{},x.coord?'sí':'no'));t.append(tr)});
+      const ya=new Set(ALL.map(q=>[q.fecha,sinAcento(q.cat),sinAcento(q.dir||'')].join('|')));
+      const cks=[];r.pend.forEach(x=>{const dup=ya.has([x.fecha,sinAcento(x.cat),sinAcento(x.dir||'')].join('|'));const c=H('input',{type:'checkbox',checked:!dup,disabled:dup});if(!dup)cks.push([c,x.id]);const tr=H('tr');tr.append(H('td',{},c),H('td',{},x.fecha),H('td',{},x.cat||'—'),H('td',{},[x.dir,x.bar].filter(Boolean).join(' · ')||'—'),H('td',{},dup?'Ya está en el sistema (no se importa)':x.coord?'sí':'no'));t.append(tr)});
       const im=H('button',{className:'btn',textContent:'Importar las seleccionadas'});
       im.onclick=async()=>{im.disabled=true;try{const ids=cks.filter(a=>a[0].checked).map(a=>a[1]);if(!ids.length){ms.textContent='Marque al menos una.';return}
         const g=need(await call('formImportar',{modo:'importar',desde:ms2(desde.value),ids},{ms:180000}));
@@ -1733,7 +1732,7 @@ function formImportUI(){
       }catch(e){ms.textContent=humanErr(e)}finally{im.disabled=false}};
       lista.append(H('div',{className:'scroll'},t),H('div',{className:'dl'},im));
     }catch(e){ms.textContent=humanErr(e)}};
-  w.append(H('h4',{},'Registros que quedaron solo en el Formulario'),H('p',{className:'derived'},'Revisa el formulario y trae al sistema lo que se llenó allí sin pasar por la app (queda con consecutivo EM-AAAA-NNNNN y aparece en estadísticas y reportes). No duplica lo que ya está.'),lbl('Revisar desde',desde),H('div',{className:'dl'},rv),ms,lista,tg,est);
+  w.append(H('h4',{},'Registros que quedaron solo en el Formulario'),H('p',{className:'derived'},'Revisa el formulario y trae al sistema lo que se llenó allí sin pasar por la app (queda con consecutivo EMFA-AAAA-NNNNN, que sigue la misma numeración, y aparece en estadísticas y reportes). Nunca sube dos veces el mismo registro.'),lbl('Revisar desde',desde),H('div',{className:'dl'},rv),ms,lista,tg,est);
   return w}
 
 /* --- histórico --- */
@@ -2253,8 +2252,8 @@ function v1Init(){
   const sel=$('ll-tipo');if(sel)sel.innerHTML='<option value="">Elija el tipo de emergencia…</option>'+CATS.map(c=>'<option>'+esc(c)+'</option>').join('');
   chatUI();bindInformes();
   const pc=$('pc-box');if(pc&&!pc._b){pc._b=1;
-    pc.innerHTML='<h3>Copia automática en este computador</h3><p class="derived">Elija una carpeta del computador de la central. Cada reporte nuevo o modificado se guarda solo (Drive y esta carpeta): una subcarpeta por emergencia con el reporte, la constancia y todas las fotos. Funciona en Chrome o Edge con esta página abierta.</p><div class="dl"><button class="btn alt sm" id="pc-pick">Elegir carpeta</button><button class="btn alt sm" id="pc-all">Guardar todas las emergencias ahora</button><span class="derived" id="pc-est"></span></div><div class="derived" id="pc-msg" role="status"></div>';
-    $('pc-pick').onclick=pcElegir;$('pc-all').onclick=pcTodo;pcGet().then(h=>{if(h)$('pc-est').textContent='Carpeta: '+h.name})}
+    pc.innerHTML='<h3>Copia automática en este computador</h3><p class="derived">Elija una carpeta del computador de la central. Cada reporte nuevo o modificado se guarda solo (Drive y esta carpeta): una subcarpeta por emergencia con el reporte, la constancia y todas las fotos. Funciona en Chrome o Edge con esta página abierta.</p><div class="dl"><button class="btn alt sm" id="pc-pick">Elegir carpeta</button><button class="btn alt sm" id="pc-all">Guardar todas las emergencias ahora</button><span class="derived" id="pc-est"></span></div><div class="derived" id="pc-msg" role="status"></div><h3 style="margin-top:16px">Carpeta para los reportes por mes</h3>          <div class="dl" style="align-items:center;margin-top:6px"><button class="btn alt sm" id="rc-pick">Elegir carpeta de descarga…</button><button class="btn alt sm" id="rc-quit" hidden>Quitar carpeta</button><span class="derived" id="rc-est">Los reportes se descargan en la carpeta normal del navegador.</span></div>          <p class="derived expl" style="margin:4px 0 0">Con una carpeta elegida, el <b>Registro fotográfico</b> y el <b>Registro de Actividades</b> se guardan directamente allí, dentro de una carpeta por mes que el sistema crea y numera sola (1- ENERO 2026, 2- FEBRERO 2026…). Funciona en Chrome o Edge en el computador.</p>';
+    rcBind();$('pc-pick').onclick=pcElegir;$('pc-all').onclick=pcTodo;pcGet().then(h=>{if(h)$('pc-est').textContent='Carpeta: '+h.name})}
   v2Init();{const cur=document.querySelector('#ptabs button[aria-selected=true]');if(!cur||cur.hidden||(cur.dataset.p[0]!=='@'&&(!$('p-'+cur.dataset.p)||$('p-'+cur.dataset.p).hidden)))showTab(primeraTab())}   /* no devolver al usuario al panel inicial si ya empezó a navegar */
 }
 
