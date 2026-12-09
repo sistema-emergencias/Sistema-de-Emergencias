@@ -1308,7 +1308,7 @@ async function showDetail(r){
     [['Día',GEN.dmy(r.fecha)],['Alerta',hh(r.hora)],['Salida de estación',hh(r.hsal)],['Llegada al sitio',hh(r.hlle)],['Terminación de la emergencia',hh(r.hfin)],['Llegada a la estación',hh(r.hreg)],['Respuesta (alerta a llegada)',lapse(r.hora,r.hlle)!=null?lapse(r.hora,r.hlle)+' min':''],['Aviso recibido por',r.canal],['Quién reportó',r.rep],['Personal que atendió',(r.pers||[]).join(', ')],['Tipo',tc(r.tipo||'')],['Duración',dur],['Lugar',r.dir],['Barrio o vereda',r.bar],['Coordenadas',co?gms(co[0],co[1]):(r.coord||'')],['Área',r.area],['Incendio forestal',incTxt],['Unidades',r.uni],['Vehículo',r.veh],['Descripción',r.desc],['Registró',(r._nombre||'')+(r.usuario?' ('+r.usuario+')':'')],['Lesionados',r.les?r.les+(r.tras?' · trasladados a '+r.tras:''):''],['Puntos marcados «No aplica»',naL?String(naL):''],['Otros datos',r.extraTxt],['Formulario de Google',app?r.form||'':'']]
       .filter(x=>x[1]!=null&&x[1]!=='').map(x=>'<dt>'+x[0]+'</dt><dd>'+esc(x[1])+'</dd>').join('')+'</dl><div id="d-ub"></div>'+
     (app?'<p>'+(!co&&r.dir?'<a href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r.dir+', La Unión, Valle del Cauca')+'" target="_blank" rel="noopener">Buscar la dirección en el mapa (el registro no trae coordenadas)</a> · ':'')+(r.carpeta?'<a href="'+esc(r.carpeta)+'" target="_blank" rel="noopener">Carpeta de la emergencia en Drive</a>':'')+(r.doc?' · <a href="'+esc(r.doc)+'" target="_blank" rel="noopener">Reporte de Emergencias en Drive</a>':' · <span class="derived">el reporte aún no está en Drive</span>')+'</p>':'')+
-    '<div class="fotos" id="dfotos"></div><div class="dl"><button class="btn sm" id="d-print">Imprimir reporte</button><button class="btn alt sm" id="d-rep">Descargar Reporte de Emergencias (.xlsx)</button>'+(app&&r.nfotos?'<button class="btn alt sm" id="d-foto">Registro fotográfico (.docx)</button>':'')+(app&&!r.borrador?'<button class="btn alt sm" id="d-drive">Guardar en Drive y en el PC</button>':'')+(app&&esMaster()?'<button class="btn alt sm" id="d-edit">Corregir datos (superadministrador)</button>'+(r.anulado?'<button class="btn alt sm" id="d-anul">Restaurar registro</button>':'')+'<button class="btn alt sm" id="d-del">Eliminar registro</button>':'')+'</div><div id="d-form"></div><div class="derived" id="d-msg"></div><div id="d-tl"></div></div>';
+    '<div class="fotos" id="dfotos"></div><div class="dl"><button class="btn sm" id="d-print">Imprimir reporte</button><button class="btn alt sm" id="d-rep">Descargar Reporte de Emergencias (.xlsx)</button>'+(app&&r.nfotos?'<button class="btn alt sm" id="d-foto">Registro fotográfico (.docx)</button>':'')+(app&&!r.borrador?'<button class="btn alt sm" id="d-drive">Guardar en Drive y en el PC</button>':'')+(app&&esMaster()?'<button class="btn alt sm" id="d-edit">Corregir datos</button>'+(r.anulado?'<button class="btn alt sm" id="d-anul">Restaurar registro</button>':'')+'<button class="btn alt sm" id="d-del">Eliminar registro</button>':'')+'</div><div id="d-form"></div><div class="derived" id="d-msg"></div><div id="d-tl"></div></div>';
   if(co)$('d-ub').append(ubicActs(co[0],co[1],r.id));
   d.scrollIntoView({behavior:'smooth',block:'nearest'});
   $('d-print').onclick=async()=>{$('d-print').disabled=true;await imprimirReporte(r);$('d-print').disabled=false};
@@ -5103,20 +5103,24 @@ document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closes
     const nuevo=(t,fn)=>{const b=document.createElement('button');b.type='button';b.className='btn alt sm';b.textContent=t;b.onclick=fn;return b};
     const menu=(tit,ops)=>()=>dlg('<h3>'+esc(tit)+'</h3><div class="dl" style="flex-direction:column;align-items:stretch">'+ops.map((o,i)=>'<button class="btn alt" id="mn-'+i+'">'+esc(o[0])+'</button>').join('')+'</div><div class="dl" style="margin-top:10px"><button class="btn alt" id="mn-x">Cerrar</button></div>',()=>{
       ops.forEach((o,i)=>{$('mn-'+i).onclick=()=>{dlgCerrar();o[1]()}});$('mn-x').onclick=dlgCerrar});
-    let bRF=null;   /* «Reporte de Emergencias y Registro fotográfico» */
-    if(bRep&&bFoto){bRF=nuevo('Reporte de Emergencias y Registro fotográfico (.docx)',menu('Descargar',[['Reporte de Emergencias (.xlsx)',()=>bRep.click()],['Registro fotográfico (.docx)',()=>bFoto.click()],['Los dos',()=>{bRep.click();setTimeout(()=>bFoto.click(),600)}]]))}
-    else if(bRep){bRF=bRep}
-    else if(bFoto){bRF=bFoto}
-    let bCV=null;   /* «Cambiar consecutivo y Vincular con una emergencia» */
-    if(bCons2&&bVin){bCV=nuevo('Cambiar consecutivo y '+txt(bVin).replace(/^V/,'v'),menu('Consecutivo y vínculo',[[txt(bCons2),()=>bCons2.click()],[txt(bVin),()=>bVin.click()]]))}
+    const repOps=[];
+    if(bRep)repOps.push(['Reporte de Emergencias (.xlsx)',()=>bRep.click()]);
+    if(bFoto)repOps.push(['Registro fotográfico (.docx)',()=>bFoto.click()]);
+    if(bCons)repOps.push([txt(bCons),()=>bCons.click()]);
+    let bRF=null;   /* «Generar Reportes» */
+    if(repOps.length>1)bRF=nuevo('Generar Reportes',menu('Generar Reportes',repOps));
+    else if(repOps.length===1)bRF=nuevo('Generar Reportes',repOps[0][1]);
+    if(bHist)bHist.textContent='Información de la emergencia';
+    let bCV=null;   /* «Consecutivo y vincular a una emergencia» */
+    if(bCons2&&bVin){bCV=nuevo('Consecutivo y vincular a una emergencia',menu('Consecutivo y vínculo',[[txt(bCons2),()=>bCons2.click()],[txt(bVin),()=>bVin.click()]]))}
     else bCV=bCons2||bVin;
-    const orden=[bPrint,bPrev,bRF,bCons,bCV,bDrive,bEdit,bAnul,bDel,bAvis,bHist].filter(Boolean);
+    const orden=[bPrint,bPrev,bRF,bHist,bCV,bDrive,bEdit,bAnul,bDel,bAvis].filter(Boolean);
     if(!orden.length)return rr;
     const viejos=[...new Set([bPrint,bPrev,bRep,bFoto,bCons,bCons2,bVin,bDrive,bEdit,bDel,bAvis,bAnul,bHist].filter(Boolean).map(b=>b.parentNode))];
     let bar=d.querySelector('#d-acc');if(bar)bar.remove();
     bar=document.createElement('div');bar.id='d-acc';bar.className='accbar';bar.setAttribute('role','group');bar.setAttribute('aria-label','Acciones del registro');
     const ref=d.querySelector('#dfotos');
-    [bRep,bFoto,bCons2,bVin].forEach(b=>{if(b&&!orden.includes(b))b.remove()});
+    [bRep,bFoto,bCons,bCons2,bVin].forEach(b=>{if(b&&!orden.includes(b))b.remove()});
     orden.forEach(b=>bar.append(b));
     (ref?ref.after(bar):d.append(bar));
     d.querySelectorAll('.dl').forEach(v=>{if(!v.children.length)v.remove()});
