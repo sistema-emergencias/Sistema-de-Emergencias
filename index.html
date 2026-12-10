@@ -291,6 +291,8 @@ html,body{overflow-x:hidden}
 #btnNext{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #btnNext.sosteniendo{background-image:linear-gradient(90deg,rgba(255,255,255,.35),rgba(255,255,255,.35));background-repeat:no-repeat;background-size:0 100%;animation:sost 1s linear forwards}
 @keyframes sost{to{background-size:100% 100%}}
+dialog .dlg-x{position:sticky;top:0;float:right;z-index:50;margin:-6px -6px 4px 8px;width:36px;height:36px;border-radius:50%;border:1px solid var(--line,#bbb);background:var(--surface,#fff);color:var(--fg,#111);font-size:18px;line-height:1;cursor:pointer;padding:0}
+dialog .dlg-x:hover,dialog .dlg-x:focus-visible{outline:2px solid currentColor}
 </style>
 </head>
 <body>
@@ -2192,6 +2194,19 @@ function detenerGrabacion(cancel){if(CHAT.mr){CHAT.cancel=!!cancel;try{CHAT.mr.s
 
 /* ================= V2 · celular: estado de conexión, notificaciones, asignaciones, GRE sin internet ================= */
 const fhTxt=t=>new Date(t).toLocaleString('es-CO',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
+/* X para cerrar en la esquina superior derecha de TODAS las ventanas (se vuelve a poner sola cada vez que la ventana cambia de contenido) */
+(function(){
+  function xDe(d){
+    if(d._xObs)return;d._xObs=true;
+    const poner=()=>{if(!d.open&&!d.innerHTML)return;if(d.firstElementChild&&d.firstElementChild.classList&&d.firstElementChild.classList.contains('dlg-x'))return;
+      const b=document.createElement('button');b.type='button';b.className='dlg-x';b.textContent='✕';b.title='Cerrar';b.setAttribute('aria-label','Cerrar la ventana');
+      b.onclick=e=>{e.preventDefault();const alt=[...d.querySelectorAll('button')].find(x=>x!==b&&/^(Cerrar|Cancelar|Salir|Listo|No)\b/i.test((x.textContent||'').trim())&&!x.disabled);if(alt)alt.click();else d.close()};
+      d.insertBefore(b,d.firstChild)};
+    new MutationObserver(()=>{if(!d.firstElementChild||!d.firstElementChild.classList.contains('dlg-x'))poner()}).observe(d,{childList:true});
+    poner()}
+  const todas=()=>document.querySelectorAll('dialog').forEach(xDe);
+  todas();new MutationObserver(todas).observe(document.body,{childList:true});
+})();
 function dlgA(html,fn){const d=$('dlg');d.innerHTML=html;if(!d.open)d.showModal();if(fn)fn(d)}
 function dlgC(){const d=$('dlg');if(d&&d.open)d.close()}
 

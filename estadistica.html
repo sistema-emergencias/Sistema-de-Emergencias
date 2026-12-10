@@ -244,6 +244,8 @@ table th{position:relative}
 .mapa-full{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-height:none!important;z-index:100000!important;border-radius:0!important}
 
 .mini{display:inline-block;height:10px;background:var(--s25)}
+dialog .dlg-x{position:sticky;top:0;float:right;z-index:50;margin:-6px -6px 4px 8px;width:36px;height:36px;border-radius:50%;border:1px solid var(--line,#bbb);background:var(--surface,#fff);color:var(--fg,#111);font-size:18px;line-height:1;cursor:pointer;padding:0}
+dialog .dlg-x:hover,dialog .dlg-x:focus-visible{outline:2px solid currentColor}
 </style><link rel="preconnect" href="https://script.google.com">
 <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 </head><body>
@@ -1386,6 +1388,12 @@ async function reducirConMarca(file,o){
   return cv.toDataURL('image/jpeg',.75);
 }
 /* ---------- en el detalle de un registro: agregar fotos (central con permiso) y ampliar el plazo del comandante (superadministrador) ---------- */
+/* sube fotos a un registro (con marca de agua). No pide motivo: queda anotado como «Foto agregada desde la central» */
+async function subirFotosRegistro(o,fs,say){
+  const m=(await metaDe([o.tmp]))[o.tmp]||[];let n=Math.max(0,...m.filter(x=>!x.video).map(x=>x.n));
+  for(let i=0;i<fs.length;i++){say('Subiendo foto '+(i+1)+' de '+fs.length+'…');n++;const dd=await reducirConMarca(fs[i],o);need(await call('foto',{tmp:o.tmp,n,d:dd,desc:'',motivo:'Foto agregada desde la central'},{ms:120000}))}
+  o.nfotos=(+o.nfotos||0)+fs.length;
+}
 function extrasDetalle(r){
   window._tileAdd=null;
   const o=REGS.get(r.tmp);if(!o||r.anulado||PREVIEW||!puedeF('fotosAgregar'))return;
@@ -1393,12 +1401,10 @@ function extrasDetalle(r){
     const l=document.createElement('label');l.className='addfoto';l.title='Añadir foto al registro (lleva marca de agua y queda anotado en la línea de tiempo)';
     const fi=document.createElement('input');fi.type='file';fi.accept='image/*';fi.multiple=true;fi.hidden=true;
     l.innerHTML='<b aria-hidden="true">+</b><span>Añadir foto</span>';l.append(fi);
-    fi.onchange=async()=>{const fs=[...fi.files];if(!fs.length)return;const mo=prompt('Motivo para agregar estas fotos (obligatorio):');if(!mo||!mo.trim()){fi.value='';return}
-      const mm=$('d-msg'),say=t=>{if(mm)mm.textContent=t};
-      try{const m=(await metaDe([o.tmp]))[o.tmp]||[];let n=Math.max(0,...m.filter(x=>!x.video).map(x=>x.n));
-        for(let i=0;i<fs.length;i++){say('Subiendo foto '+(i+1)+' de '+fs.length+'…');n++;const dd=await reducirConMarca(fs[i],o);need(await call('foto',{tmp:o.tmp,n,d:dd,desc:'',motivo:mo.trim()},{ms:120000}))}
-        await loadAll();renderPanel();const o2=REGS.get(r.tmp);if(o2)await showDetail(toRow(o2));const m2=$('d-msg');if(m2)m2.textContent='Listo: '+fs.length+' foto(s) agregada(s) con su marca de agua y anotadas en la línea de tiempo.'}
-      catch(e){say('No se pudieron agregar: '+humanErr(e));fi.value=''}};
+    fi.onchange=async()=>{const fs=[...fi.files];if(!fs.length)return;fi.value='';
+      try{await subirFotosRegistro(o,fs,t=>{const mm=$('d-msg');if(mm)mm.textContent=t});
+        await loadAll();const o2=REGS.get(r.tmp);if(o2){o2.nfotos=Math.max(+o2.nfotos||0,(+o.nfotos||0))}renderPanel();if(o2)await showDetail(toRow(o2));const m2=$('d-msg');if(m2)m2.textContent='Listo: '+fs.length+' foto(s) agregada(s) con su marca de agua.'}
+      catch(e){const mm=$('d-msg');if(mm)mm.textContent='No se pudieron agregar: '+humanErr(e)}};
     return l;
   };
   if(!r.nfotos&&$('dfotos'))$('dfotos').append(window._tileAdd());
@@ -1427,6 +1433,30 @@ function plazoCard(r,o){
   }
 }
 /* Edición completa (solo superadministrador): se genera a partir del esquema del formulario del celular */
+/* ---------- marcar en el mapa: un punto (ubicación) o un polígono (área en hectáreas) ---------- */
+function mapaElegir(modo,ini,ok){
+  const esA=modo==='area',pts=[];let mk=null,poly=null,map=null;
+  const ha=()=>{if(pts.length<3)return 0;const la0=pts.reduce((a,p)=>a+p[0],0)/pts.length,lo0=pts.reduce((a,p)=>a+p[1],0)/pts.length,kx=111320*Math.cos(la0*Math.PI/180),ky=110540;
+    const xy=pts.map(p=>[(p[1]-lo0)*kx,(p[0]-la0)*ky]);let a=0;for(let i=0;i<xy.length;i++){const j=(i+1)%xy.length;a+=xy[i][0]*xy[j][1]-xy[j][0]*xy[i][1]}return Math.abs(a)/2/10000};
+  const cen=()=>({lat:pts.reduce((a,p)=>a+p[0],0)/pts.length,lon:pts.reduce((a,p)=>a+p[1],0)/pts.length});
+  dlg('<h3>'+(esA?'Marcar el área afectada':'Marcar la ubicación')+'</h3><p class="derived">'+(esA?'Toque el mapa para ir marcando las esquinas del área (mínimo 3). Se calculan las hectáreas.':'Toque el mapa o arrastre el marcador al punto exacto.')+'</p>'+
+    (esA?'':'<input id="mk-p" placeholder="Pegar coordenadas (decimales o grados, minutos y segundos)" aria-label="Pegar coordenadas">')+
+    '<div id="mk-map" style="height:48vh;min-height:260px;border:2px solid var(--fg)"></div><div id="mk-i" class="derived" style="font-weight:700;margin-top:6px"></div>'+
+    '<div class="dl"><button class="btn" id="mk-ok" disabled>Usar'+(esA?' esta área':' este punto')+'</button>'+(esA?'<button class="btn alt" id="mk-un">Deshacer último punto</button><button class="btn alt" id="mk-cl">Limpiar</button>':'')+'<button class="btn alt" id="mk-no">Cancelar</button></div>',()=>{
+    const info=()=>{if(esA){const h=ha();$('mk-i').textContent=pts.length<3?('Puntos marcados: '+pts.length+' (faltan '+(3-pts.length)+' como mínimo)'):'Área: '+h.toFixed(2)+' hectáreas ('+(h*10000).toFixed(0)+' m²)';$('mk-ok').disabled=pts.length<3}
+      else{$('mk-i').textContent=mk?('Latitud '+mk.getLatLng().lat.toFixed(6)+' · Longitud '+mk.getLatLng().lng.toFixed(6)+' — '+gms(mk.getLatLng().lat,mk.getLatLng().lng)):'Todavía no ha marcado el punto.';$('mk-ok').disabled=!mk}};
+    const dib=()=>{if(poly){map.removeLayer(poly);poly=null}if(pts.length>1)poly=L.polygon(pts,{color:'#d33',weight:3}).addTo(map);info()};
+    if(typeof L==='undefined'){$('mk-map').innerHTML='<p class="derived" style="padding:12px">El mapa necesita conexión a internet.</p>'}
+    else{const c0=ini&&coordValidaC(ini.lat,ini.lon)?[+ini.lat,+ini.lon]:LU_C;map=L.map('mk-map').setView(c0,ini&&coordValidaC(ini.lat,ini.lon)?17:13);capasBase(map);setTimeout(()=>map&&map.invalidateSize(),200);
+      const poner=(la,lo)=>{if(mk)mk.setLatLng([la,lo]);else{mk=L.marker([la,lo],{draggable:true}).addTo(map);mk.on('dragend',info)}info()};
+      if(esA){map.on('click',e=>{pts.push([e.latlng.lat,e.latlng.lng]);L.circleMarker(e.latlng,{radius:4,color:'#d33'}).addTo(map);dib()});
+        $('mk-un').onclick=()=>{pts.pop();map.eachLayer(l=>{if(l instanceof L.CircleMarker)map.removeLayer(l)});pts.forEach(p=>L.circleMarker(p,{radius:4,color:'#d33'}).addTo(map));dib()};
+        $('mk-cl').onclick=()=>{pts.length=0;map.eachLayer(l=>{if(l instanceof L.CircleMarker)map.removeLayer(l)});dib()}}
+      else{map.on('click',e=>poner(e.latlng.lat,e.latlng.lng));if(ini&&coordValidaC(ini.lat,ini.lon))poner(+ini.lat,+ini.lon);
+        $('mk-p').oninput=()=>{const c=parseCoord($('mk-p').value);if(c&&coordValidaC(c.lat,c.lon)){poner(+c.lat,+c.lon);map.setView([+c.lat,+c.lon],17)}}}}
+    info();$('mk-no').onclick=dlgCerrar;
+    $('mk-ok').onclick=()=>{if(esA){const h=ha(),c=cen();dlgCerrar();ok({ha:h,lat:c.lat,lon:c.lon})}else{const ll=mk.getLatLng();dlgCerrar();ok({lat:ll.lat,lon:ll.lng})}}});
+}
 function editForm(r){
   if(!esMaster())return;
   const o=REGS.get(r.tmp);if(!o)return;
@@ -1466,9 +1496,11 @@ function editForm(r){
       if(f.t==='gps'){
         gpsIn=document.createElement('input');gpsIn.value=okNum(base.lat)&&okNum(base.lon)?gms(base.lat,base.lon):'';gpsIn.placeholder='4°31\'50.2"N 76°06\'29.5"W  (también acepta decimales)';
         gd.append(lab('Coordenadas (grados, minutos y segundos)',gpsIn));
+        {const bm=document.createElement('button');bm.type='button';bm.className='btn alt sm';bm.textContent='📍 Marcar en el mapa';bm.style.alignSelf='end';bm.onclick=()=>{const c=parseCoord(gpsIn.value);mapaElegir('punto',c?{lat:c.lat,lon:c.lon}:null,p=>{gpsIn.value=gms(p.lat,p.lon)})};gd.append(bm)}
         getters.push({p:'lat',get:()=>{const t=gpsIn.value.trim();if(!t)return '';const p=parseCoord(t);if(!p)throw new Error('No entendí las coordenadas.');return p.lat}});
         getters.push({p:'lon',get:()=>{const t=gpsIn.value.trim();if(!t)return '';const p=parseCoord(t);if(!p)throw new Error('No entendí las coordenadas.');return p.lon}});return}
       const g=mk(f,getP(base,f.p));gd.append(lab(f.l,g.c));getters.push({p:f.p,get:g.get});
+      if(f.t==='hec'){const bm=document.createElement('button');bm.type='button';bm.className='btn alt sm';bm.textContent='🗺 Marcar el área en el mapa';bm.style.alignSelf='end';bm.onclick=()=>{const c0=gpsIn?parseCoord(gpsIn.value):null;mapaElegir('area',c0?{lat:c0.lat,lon:c0.lon}:null,a=>{g.c.value=a.ha.toFixed(2);if(gpsIn&&!gpsIn.value.trim())gpsIn.value=gms(a.lat,a.lon)})};gd.append(bm)}
     });
   });
   /* registro fotográfico: el superadministrador puede agregar o quitar fotos (cada cambio queda en la línea de tiempo) */
@@ -1485,9 +1517,8 @@ function editForm(r){
             try{need(await call('fotoDel',{tmp:o.tmp,n:f.n,motivo:mo.trim()}));FOTOS_CACHE.delete(f.archivo);fm.textContent='Foto quitada.';redib()}catch(e){fm.textContent=humanErr(e)}};w.append(q);fl.append(w)});
         if(!m.length)fl.innerHTML='<span class="derived">Este registro no tiene fotos.</span>'}catch(e){fl.innerHTML='<span class="derived">No se pudieron traer las fotos.</span>'}};
     const reduce=file=>new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{URL.revokeObjectURL(u);const k=Math.min(1,1600/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);ok(cv.toDataURL('image/jpeg',.72))};im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('No se pudo leer una imagen.'))};im.src=u});
-    fi.onchange=async()=>{const fs=[...fi.files];if(!fs.length)return;const mo=prompt('Motivo para agregar estas fotos (obligatorio):');if(!mo||!mo.trim()){fi.value='';return}
-      try{let n=Math.max(0,...metas.filter(x=>!x.video).map(x=>x.n));
-        for(let i=0;i<fs.length;i++){fm.textContent='Subiendo foto '+(i+1)+' de '+fs.length+'…';n++;const d=await reducirConMarca(fs[i],o);need(await call('foto',{tmp:o.tmp,n,d,desc:'',motivo:mo.trim()},{ms:120000}))}
+    fi.onchange=async()=>{const fs=[...fi.files];if(!fs.length)return;
+      try{await subirFotosRegistro(o,fs,t=>{fm.textContent=t});
         fm.textContent='Listo: '+fs.length+' foto(s) agregada(s).';fi.value='';redib()}catch(e){fm.textContent=humanErr(e)}};
     redib()}
   const h=document.createElement('div');h.className='stepH';h.textContent='Estado del registro';card.append(h);
@@ -1709,30 +1740,31 @@ async function admGfm(){
 /* registros que se llenaron directo en el Formulario de Google y no están en el sistema */
 function formImportUI(){
   const w=H('div',{className:'card',style:'margin-top:14px'}),ms=H('div',{className:'derived',role:'status'}),lista=H('div'),est=H('div',{className:'derived'});
-  const hace=n=>{const d=new Date(Date.now()-n*86400000);return d.toISOString().slice(0,10)};
-  const desde=H('input',{type:'date',value:hace(7)});
   const rv=H('button',{className:'btn alt sm',textContent:'Revisar lo que falta'}),tg=H('label',{className:'derived'}),ck=H('input',{type:'checkbox'});
-  tg.append(ck,' Revisar el formulario cada hora e importar automáticamente lo nuevo (desde el momento en que se active)');
-  const ms2=d=>new Date(d+'T00:00:00-05:00').getTime();
-  const pintaEst=r=>{est.textContent=r.auto?('Revisión automática ACTIVA desde '+new Date(r.desde).toLocaleString('es-CO')+(r.ultimo?'. Última importación: '+new Date(r.ultimo).toLocaleString('es-CO')+' ('+r.ultimoN+' registro(s)).':'.')):'Revisión automática apagada.';ck.checked=!!r.auto};
+  tg.append(ck,' Revisar el formulario cada hora e importar automáticamente lo nuevo');
+  const pintaEst=r=>{est.textContent=r.auto?('Revisión automática ACTIVA.'+(r.ultimo?' Última importación: '+new Date(r.ultimo).toLocaleString('es-CO')+' ('+r.ultimoN+' registro(s)).':'')):'Revisión automática apagada.';ck.checked=!!r.auto};
   call('formImportar',{modo:'estado'}).then(r=>{if(r&&r.ok)pintaEst(r)}).catch(()=>{});
   ck.onchange=async()=>{try{pintaEst(need(await call('formImportar',{modo:'auto',on:ck.checked})))}catch(e){ms.textContent=humanErr(e);ck.checked=!ck.checked}};
-  rv.onclick=async()=>{ms.textContent='Revisando el formulario…';lista.innerHTML='';
+  const detalle=x=>{const dt=x.datos||{};
+    dlg('<h3>Registro por importar</h3><p class="derived">Respuesta del '+esc(new Date(x.ts).toLocaleString('es-CO'))+' · fila '+x.fila+' del Excel de respuestas.</p>'+
+      '<h4>Cómo quedaría en el sistema</h4><table><tr><th>Campo</th><th>Valor</th></tr>'+[['Tipo',dt.tipo],['Incidente o actividad',dt.cat],['Fecha',dt.fecha],['Duración (min)',dt.durmin],['Dirección',dt.dir],['Barrio / vereda',dt.bar],['Coordenadas',dt.lat?gms(dt.lat,dt.lon):''],['Área',dt.area],['Unidades',dt.uni],['Vehículos',dt.veh],['Descripción',dt.desc]].map(q=>'<tr><td>'+esc(q[0])+'</td><td>'+(q[1]?esc(q[1]):'<span class="derived">—</span>')+'</td></tr>').join('')+'</table>'+
+      '<h4>Respuestas tal como están en el Excel</h4><table><tr><th>Pregunta</th><th>Respuesta</th></tr>'+(x.crudo||[]).map(q=>'<tr><td>'+esc(q[0])+'</td><td>'+esc(q[1])+'</td></tr>').join('')+'</table><div class="dl"><button class="btn alt" id="fi-no">Cerrar</button></div>',()=>{$('fi-no').onclick=dlgCerrar})};
+  rv.onclick=async()=>{ms.textContent='Revisando la hoja de respuestas del formulario…';lista.innerHTML='';
     try{
-      const r=need(await call('formImportar',{modo:'ver',desde:ms2(desde.value)},{ms:90000}));
-      ms.textContent=r.pend.length?('Hay '+r.pend.length+' respuesta(s) del formulario que NO están en el sistema ('+r.dup+' ya estaban; '+r.revisadas+' revisadas).'):('No falta nada: las '+r.revisadas+' respuesta(s) revisadas ya están en el sistema.');
+      const r=need(await call('formImportar',{modo:'ver'},{ms:90000}));
+      ms.textContent=(r.pend.length?('Hay '+r.pend.length+' registro(s) en el Excel del formulario que NO están en el sistema ('+r.dup+' ya estaban; '+r.revisadas+' revisados, desde el 1.º de '+MESES_RC[+r.desde.slice(5,7)-1].toLowerCase()+' de '+r.desde.slice(0,4)+'). Toque una fila para ver el detalle.'):('No falta nada: los '+r.revisadas+' registro(s) del Excel desde el '+r.desde.split('-').reverse().join('/')+' ya están en el sistema.'));
       if(!r.pend.length)return;
       const t=H('table');t.innerHTML='<tr><th></th><th>Fecha</th><th>Incidente o actividad</th><th>Lugar</th><th>Coordenadas</th></tr>';
       const ya=new Set(ALL.map(q=>[q.fecha,sinAcento(q.cat),sinAcento(q.dir||'')].join('|')));
-      const cks=[];r.pend.forEach(x=>{const dup=ya.has([x.fecha,sinAcento(x.cat),sinAcento(x.dir||'')].join('|'));const c=H('input',{type:'checkbox',checked:!dup,disabled:dup});if(!dup)cks.push([c,x.id]);const tr=H('tr');tr.append(H('td',{},c),H('td',{},x.fecha),H('td',{},x.cat||'—'),H('td',{},[x.dir,x.bar].filter(Boolean).join(' · ')||'—'),H('td',{},dup?'Ya está en el sistema (no se importa)':x.coord?'sí':'no'));t.append(tr)});
+      const cks=[];r.pend.forEach(x=>{const dup=ya.has([x.fecha,sinAcento(x.cat),sinAcento(x.dir||'')].join('|'));const c=H('input',{type:'checkbox',checked:!dup,disabled:dup});c.onclick=e=>e.stopPropagation();if(!dup)cks.push([c,x.id]);const tr=H('tr',{style:'cursor:pointer',title:'Ver el detalle'});tr.onclick=()=>detalle(x);tr.append(H('td',{},c),H('td',{},x.fecha),H('td',{},x.cat||'—'),H('td',{},[x.dir,x.bar].filter(Boolean).join(' · ')||'—'),H('td',{},dup?'Ya está en el sistema (no se importa)':x.coord?'sí':'no'));t.append(tr)});
       const im=H('button',{className:'btn',textContent:'Importar las seleccionadas'});
       im.onclick=async()=>{im.disabled=true;try{const ids=cks.filter(a=>a[0].checked).map(a=>a[1]);if(!ids.length){ms.textContent='Marque al menos una.';return}
-        const g=need(await call('formImportar',{modo:'importar',desde:ms2(desde.value),ids},{ms:180000}));
+        const g=need(await call('formImportar',{modo:'importar',ids},{ms:180000}));
         ms.textContent='Se importaron '+g.n+' registro(s): '+g.num.join(', ')+'. Ya aparecen en Registros y en las estadísticas.'+(g.quedan?' Quedan '+g.quedan+' más: vuelva a revisar.':'');lista.innerHTML='';try{await loadAll();renderPanel()}catch(e){}
       }catch(e){ms.textContent=humanErr(e)}finally{im.disabled=false}};
       lista.append(H('div',{className:'scroll'},t),H('div',{className:'dl'},im));
     }catch(e){ms.textContent=humanErr(e)}};
-  w.append(H('h4',{},'Registros que quedaron solo en el Formulario'),H('p',{className:'derived'},'Revisa el formulario y trae al sistema lo que se llenó allí sin pasar por la app (queda con consecutivo EMFA-AAAA-NNNNN, que sigue la misma numeración, y aparece en estadísticas y reportes). Nunca sube dos veces el mismo registro.'),lbl('Revisar desde',desde),H('div',{className:'dl'},rv),ms,lista,tg,est);
+  w.append(H('h4',{},'Registros que quedaron solo en el Formulario'),H('p',{className:'derived'},'Lee el Excel donde se guardan las respuestas del formulario (lo que se borre allí no se importa) y trae al sistema lo que no esté. Siempre se revisa desde el 1.º del mes anterior. Cada registro queda con consecutivo EMFA-AAAA-NNNNN, completo, en el listado de Registros y en las estadísticas, y se le pueden agregar fotos y demás. Nunca sube dos veces el mismo registro.'),H('div',{className:'dl'},rv),ms,lista,tg,est);
   return w}
 
 /* --- histórico --- */
@@ -2371,17 +2403,17 @@ async function repEstadistica(btn){
   await run(m,async()=>{
     const hoy=new Date().getFullYear();let anio=+String(per.from).slice(0,4);
     const anios=(anio>=2013&&anio<=2100&&per.p!=='todo')?[anio]:[2021,2022,2023,2024,2025,2026].filter(y=>y<=hoy||y===2026);
-    let bytes=await tpl('estadistica_institucional.xlsx'),ag=0,du=0,sf=[];const fallas=[];
+    let bytes=await tpl('estadistica_institucional.xlsx'),ag=0,du=0,sf=[],fl=0,pan=0;const fallas=[];
     for(const y of anios){
       const rows=ALL.filter(r=>String(r.fecha).slice(0,4)===String(y)&&!r.anulado);
       if(!rows.length)continue;
       m.textContent='Actualizando el libro institucional: hoja '+y+'…';
-      try{const r=await GEN.estadisticaInst(JSZip,bytes,{anio:y,rows});bytes=r.bytes;ag+=r.agregados;du+=r.duplicados;sf=sf.concat(r.sinFila)}catch(e){fallas.push(y+': '+(e&&e.message||e))}
+      try{const r=await GEN.estadisticaInst(JSZip,bytes,{anio:y,rows});bytes=r.bytes;ag+=r.agregados;du+=r.duplicados;sf=sf.concat(r.sinFila);fl+=r.filas||0;pan+=rows.length}catch(e){fallas.push(y+': '+(e&&e.message||e))}
     }
     anio=anios[anios.length-1];
     const r={bytes,agregados:ag,duplicados:du,sinFila:sf};
     await save('ESTADISTICA EMERGENCIAS ANOS '+anio+' - CBV LA UNION.xlsx',r.bytes);
-    m.textContent='Listo: '+r.agregados+' registro(s) nuevo(s) agregado(s) en las hojas '+anios.join(', ')+', '+r.duplicados+' ya estaban (no se duplicaron)'+(r.sinFila.length?'. Sin fila en el formato institucional (no se agregaron): '+[...new Set(r.sinFila)].join(', '):'')+(fallas.length?'. Con problemas: '+fallas.join('; '):'')+'. Los totales y gráficos se recalculan al abrir en Excel.';
+    m.textContent='Listo: '+r.agregados+' registro(s) nuevo(s) agregado(s) en las hojas '+anios.join(', ')+', '+r.duplicados+' ya estaban (no se duplicaron)'+'. TOTAL en el libro: '+nf.format(fl)+' filas; en el panel (mismos años, sin filtros de tipo/categoría): '+nf.format(pan)+' registros'+(fl!==pan?' — la diferencia son filas que ya traía el libro institucional, registros repetidos (misma fecha, categoría y dirección) o categorías sin fila en el formato':'')+(r.sinFila.length?'. Sin fila en el formato institucional (no se agregaron): '+[...new Set(r.sinFila)].join(', '):'')+(fallas.length?'. Con problemas: '+fallas.join('; '):'')+'. Los totales y gráficos se recalculan al abrir en Excel.';
   });
   btn.disabled=false;
 }
@@ -2605,6 +2637,19 @@ const primeraTab=()=>{const b=[...document.querySelectorAll('#ptabs button')].fi
 
 /* ---------- avisos breves: solo resultados verificados ---------- */
 function toast(t,mal){const b=$('toasts');if(!b)return;const d=document.createElement('div');d.className='toast'+(mal?' bad':'');d.textContent=t;b.append(d);setTimeout(()=>d.remove(),mal?7000:3800)}
+/* X para cerrar en la esquina superior derecha de TODAS las ventanas (se vuelve a poner sola cada vez que la ventana cambia de contenido) */
+(function(){
+  function xDe(d){
+    if(d._xObs)return;d._xObs=true;
+    const poner=()=>{if(!d.open&&!d.innerHTML)return;if(d.firstElementChild&&d.firstElementChild.classList&&d.firstElementChild.classList.contains('dlg-x'))return;
+      const b=document.createElement('button');b.type='button';b.className='dlg-x';b.textContent='✕';b.title='Cerrar';b.setAttribute('aria-label','Cerrar la ventana');
+      b.onclick=e=>{e.preventDefault();const alt=[...d.querySelectorAll('button')].find(x=>x!==b&&/^(Cerrar|Cancelar|Salir|Listo|No)\b/i.test((x.textContent||'').trim())&&!x.disabled);if(alt)alt.click();else d.close()};
+      d.insertBefore(b,d.firstChild)};
+    new MutationObserver(()=>{if(!d.firstElementChild||!d.firstElementChild.classList.contains('dlg-x'))poner()}).observe(d,{childList:true});
+    poner()}
+  const todas=()=>document.querySelectorAll('dialog').forEach(xDe);
+  todas();new MutationObserver(todas).observe(document.body,{childList:true});
+})();
 function dlg(html,onopen){const d=$('dlg');d.innerHTML=html;if(!d.open)d.showModal();if(onopen)onopen(d);return d}
 function dlgCerrar(){const d=$('dlg');if(d.open)d.close()}
 /* la ventana solo se cierra con un clic que EMPIEZA y TERMINA fuera del cuadro (no al soltar el ratón tras seleccionar texto) y la tecla Esc primero borra lo escrito en una búsqueda */
@@ -5160,7 +5205,8 @@ document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closes
       bCons=o_(x=>/^Constancia de atención/.test(txt(x)))||o_(x=>/^Informe técnico de inspección/.test(txt(x))),
       bCons2=o_(x=>txt(x)==='Cambiar consecutivo'),bVin=o_(x=>x.classList.contains('vin-btn')),
       bDrive=o_(x=>x.id==='d-drive'),bEdit=o_(x=>x.id==='d-edit'),bDel=o_(x=>x.id==='d-del'),
-      bAvis=o_(x=>x.id==='dx-avis'),bAnul=o_(x=>x.id==='d-anul'),bHist=o_(x=>x.classList.contains('hist-btn')),bVer=o_(x=>x.id==='dx-fot');
+      bAvis=o_(x=>x.id==='dx-avis'),bAnul=o_(x=>x.id==='d-anul'),bHist0=o_(x=>x.classList.contains('hist-btn')),bVer=o_(x=>x.id==='dx-fot');
+    let bHist=bHist0;
     if(bVer)bVer.remove();   /* las fotos ya se ven en miniatura */
     const nuevo=(t,fn)=>{const b=document.createElement('button');b.type='button';b.className='btn alt sm';b.textContent=t;b.onclick=fn;return b};
     const menu=(tit,ops)=>()=>dlg('<h3>'+esc(tit)+'</h3><div class="dl" style="flex-direction:column;align-items:stretch">'+ops.map((o,i)=>'<button class="btn alt" id="mn-'+i+'">'+esc(o[0])+'</button>').join('')+'</div><div class="dl" style="margin-top:10px"><button class="btn alt" id="mn-x">Cerrar</button></div>',()=>{
@@ -5173,6 +5219,7 @@ document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closes
     if(repOps.length>1)bRF=nuevo('Generar Reportes',menu('Generar Reportes',repOps));
     else if(repOps.length===1)bRF=nuevo('Generar Reportes',repOps[0][1]);
     if(bHist)bHist.textContent='Información de la emergencia';
+    else if(esMaster()&&!PREVIEW&&o_(x=>x.id==='d-del'||x.id==='d-edit')){bHist=nuevo('Información de la emergencia',()=>infoSinLlamado(r))}
     let bCV=null;   /* «Consecutivo y vincular a una emergencia» */
     if(bCons2&&bVin){bCV=nuevo('Consecutivo y vincular a una emergencia',menu('Consecutivo y vínculo',[[txt(bCons2),()=>bCons2.click()],[txt(bVin),()=>bVin.click()]]))}
     else bCV=bCons2||bVin;
@@ -5189,6 +5236,17 @@ document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closes
     viejos.forEach(v=>{if(v&&v!==bar&&v.id!=='d-form'&&!v.children.length&&v.id!=='detail')v.remove()});
   }catch(e){console.error(e)}
   return rr}}
+/* «Información de la emergencia» en un registro que no vino de un llamado: se puede abrir igual y asignar comandante de incidentes */
+function infoSinLlamado(r){
+  const o=REGS.get(r.tmp)||r,ll=(o.extra&&o.extra._llam)||(r.extra&&r.extra._llam);
+  if(ll){emergResumen(ll);return}
+  dlg('<h3>Información de la emergencia</h3><p>Este registro no vino de un llamado, así que todavía no tiene información de la atención (grupos, comandante, fases).</p><p>Puede crear el llamado interno de este registro: <b>no avisa a nadie</b> (ni aplicación ni WhatsApp), conserva el consecutivo <b>'+esc(o.num||r.id||'')+'</b> y permite asignar el comandante de incidentes y las unidades, dejándole el reporte pendiente.</p><div class="dl"><button class="btn" id="il-ok">Crear llamado interno y abrir</button><button class="btn alt" id="il-no">Cerrar</button></div><div class="derived" id="il-m" role="status"></div>',()=>{
+    $('il-no').onclick=dlgCerrar;
+    $('il-ok').onclick=async()=>{$('il-ok').disabled=true;$('il-m').textContent='Creando…';
+      try{const g=need(await call('llamadoDeRegistro',{tmp:r.tmp},{ms:60000}));const x=REGS.get(r.tmp);if(x){x.extra=Object.assign({},x.extra||{},{_llam:g.id})}
+        dlgCerrar();try{await loadAll()}catch(e){}try{pollVivo()}catch(e){}emergResumen(g.id)}
+      catch(e){$('il-m').textContent='No se pudo crear: '+humanErr(e);$('il-ok').disabled=false}}})
+}
 /* ---------- registros cargados manualmente o del histórico: los mismos botones del detalle ---------- */
 {const sdH=showDetail;showDetail=async function(r){
   const rr=await sdH.apply(this,arguments);
@@ -5202,15 +5260,17 @@ document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closes
     const aviso=t=>{const m=$('d-msg');if(m)m.textContent=t;toast(t,1)};
     const pide=(accion,...c)=>{const f=falta(...c);if(f.length){aviso('No se puede '+accion+': a este registro le falta '+f.join(' y ')+'. Complételo primero en «Corregir datos».');return false}return true};
     /* lo convierte en registro completo del sistema (conserva su consecutivo EMFM) y ejecuta el botón equivalente */
+    /* el registro se guarda en el sistema (necesario para fotos, Drive y correcciones) sin pedir nada y sin duplicarse; conserva su consecutivo */
+    const materializar=async()=>{
+      const g=need(await call('histMaterializar',{id:r.id,row:{cat:r.cat,tipo:r.tipo,fecha:r.fecha,hora:r.hora,dir:r.dir,bar:r.bar,desc:r.desc,uni:r.uni,veh:r.veh,durmin:r.durmin,area:r.area,lat:r.lat,lon:r.lon,num:r.num||(/^EM(?:FM|FA)-/.test(String(r.id))?r.id:'')}},{ms:60000}));
+      await loadAll();const o=REGS.get(g.tmp);if(!o)throw new Error('No apareció el registro. Actualice la página.');return {g,o}};
     const convertir=async(rx,etiqueta)=>{
       if(!pide('usar esta función','cat','fecha'))return;
-      if(!confirm('Este registro fue cargado manualmente (o viene del histórico).\n\nPara usar «'+etiqueta+'» se convierte en un registro completo del sistema, con fotos, Drive y correcciones. Conserva su consecutivo y NO se duplica en la estadística.\n\n¿Continuar?'))return;
-      const m=$('d-msg');if(m)m.textContent='Preparando el registro…';
-      try{const g=need(await call('histMaterializar',{id:r.id,row:{cat:r.cat,tipo:r.tipo,fecha:r.fecha,hora:r.hora,dir:r.dir,bar:r.bar,desc:r.desc,uni:r.uni,veh:r.veh,durmin:r.durmin,area:r.area,lat:r.lat,lon:r.lon,num:r.num||(/^EMFM-/.test(String(r.id))?r.id:'')}},{ms:60000}));
-        await loadAll();refreshSelectors&&refreshSelectors();renderPanel();const o=REGS.get(g.tmp);if(!o)throw new Error('No apareció el registro convertido. Actualice la página.');
-        await showDetail(toRow(o));const m2=$('d-msg');if(m2)m2.textContent='Registro '+g.num+' listo.';
-        if(rx){const b=[...document.querySelectorAll('#d-acc button')].find(x=>rx.test((x.textContent||'').trim()));if(b)b.click();else if(m2)m2.textContent+=' Esa función no está disponible para este registro.'}
-      }catch(e){aviso('No se pudo convertir el registro: '+humanErr(e))}};
+      const m=$('d-msg');if(m)m.textContent='Preparando…';
+      try{const {g,o}=await materializar();renderPanel();
+        await showDetail(toRow(o));const m2=$('d-msg');if(m2)m2.textContent='';
+        if(rx){const b=[...document.querySelectorAll('#d-acc button')].find(x=>rx.test((x.textContent||'').trim()));if(b)b.click();else if(m2)m2.textContent='Esa función no está disponible para este registro.'}
+      }catch(e){aviso('No se pudo completar: '+humanErr(e))}};
     const bPrint=$('d-print'),bRep=$('d-rep');
     const nuevo=(t,fn)=>{const b=document.createElement('button');b.type='button';b.className='btn alt sm';b.textContent=t;b.onclick=fn;return b};
     const menu=(tit,ops)=>()=>dlg('<h3>'+esc(tit)+'</h3><div class="dl" style="flex-direction:column;align-items:stretch">'+ops.map((o,i)=>'<button class="btn alt" id="mn-'+i+'">'+esc(o[0])+'</button>').join('')+'</div><div class="dl" style="margin-top:10px"><button class="btn alt" id="mn-x">Cerrar</button></div>',()=>{ops.forEach((o,i)=>{$('mn-'+i).onclick=()=>{dlgCerrar();o[1]()}});$('mn-x').onclick=dlgCerrar});
@@ -5221,7 +5281,7 @@ document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closes
       ['Reporte de Emergencias (.xlsx)',()=>{if(pide('generar el reporte','cat','fecha','lugar')&&bRep)bRep.click()}],
       ['Registro fotográfico (.docx)',()=>aviso('Este registro no tiene fotos todavía. Agréguelas con «+ Añadir foto» y luego genere el registro fotográfico.')],
       ['Constancia de atención (.docx)',async()=>{if(!pide('generar la constancia','cat','fecha','lugar'))return;await convertir(/Generar Reportes/,'Constancia de atención');setTimeout(()=>{const b=[...document.querySelectorAll('#dlg button,dialog button')].find(x=>/^Constancia/.test((x.textContent||'').trim()));if(b)b.click()},400)}]]);
-    const b4=nuevo('Información de la emergencia',()=>aviso('Este registro fue cargado manualmente: no está vinculado a un llamado de emergencia, así que no hay más información que mostrar. Si corresponde a un llamado, use «Consecutivo y vincular a una emergencia».'));
+    const b4=nuevo('Información de la emergencia',()=>convertir(/^Información de la emergencia/,'Información de la emergencia'));
     const b5=nuevo('Consecutivo y vincular a una emergencia',()=>convertir(/^Consecutivo y|^Cambiar consecutivo|^V/,'Consecutivo y vincular a una emergencia'));
     const b6=nuevo('Guardar en Drive y en el PC',()=>{if(pide('guardar en Drive','cat','fecha'))convertir(/^Guardar en Drive/,'Guardar en Drive y en el PC')});
     const b7=nuevo('Corregir datos',()=>convertir(/^Corregir datos/,'Corregir datos'));
@@ -5230,8 +5290,14 @@ document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closes
     bar=document.createElement('div');bar.id='d-acc';bar.className='accbar';bar.setAttribute('role','group');bar.setAttribute('aria-label','Acciones del registro');
     [b1,b2,b3,b4,b5,b6,b7,b8].forEach(b=>bar.append(b));
     const ref=d.querySelector('#dfotos');
-    if(ref){const tl=document.createElement('button');tl.type='button';tl.className='addfoto';tl.title='Añadir foto al registro';tl.innerHTML='<b aria-hidden="true">+</b><span>Añadir foto</span>';
-      tl.onclick=async()=>{await convertir(null,'Añadir foto');const m=$('d-msg');if(m&&!/No se pudo/.test(m.textContent))m.textContent='Registro listo: ahora pulse «+ Añadir foto» para subir las fotos.'};ref.append(tl);ref.after(bar)}else d.append(bar);
+    if(ref){const tl=document.createElement('label');tl.className='addfoto';tl.title='Añadir foto al registro';tl.innerHTML='<b aria-hidden="true">+</b><span>Añadir foto</span>';
+      const fi=document.createElement('input');fi.type='file';fi.accept='image/*';fi.multiple=true;fi.hidden=true;tl.append(fi);
+      fi.onchange=async()=>{const fs=[...fi.files];fi.value='';if(!fs.length)return;if(!pide('añadir fotos','cat','fecha'))return;
+        try{const m=$('d-msg');if(m)m.textContent='Preparando…';const {o}=await materializar();
+          await subirFotosRegistro(o,fs,t=>{const mm=$('d-msg');if(mm)mm.textContent=t});
+          await loadAll();renderPanel();const o2=REGS.get(o.tmp)||o;if(o2.nfotos<fs.length)o2.nfotos=fs.length;await showDetail(toRow(o2));const m2=$('d-msg');if(m2)m2.textContent='Listo: '+fs.length+' foto(s) agregada(s).'}
+        catch(e){aviso('No se pudieron agregar las fotos: '+humanErr(e))}};
+      ref.append(tl);ref.after(bar)}else d.append(bar);
     const viejo=[...d.querySelectorAll('.dl')].find(x=>x.contains(bPrint)||x.contains(bRep));if(viejo&&viejo!==bar){[...viejo.children].forEach(c=>{if(c!==bPrint&&c!==bRep)c.remove()});bPrint&&bPrint.remove();bRep&&bRep.remove();if(!viejo.children.length)viejo.remove()}
   }catch(e){console.error(e)}
   return rr}}

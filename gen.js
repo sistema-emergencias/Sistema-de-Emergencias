@@ -1569,7 +1569,7 @@ ${fotos.length ? `<div class="sec" style="page-break-before:always">14. REGISTRO
       zip.file('[Content_Types].xml', ct.replace(/<Override [^>]*calcChain[^>]*\/>/, ''));
     }
     const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
-    return { bytes, agregados: creados, duplicados: dup.length, sinFila: sinFila.map(r => r.cat), otroAnio: otroAnio.length, hoja: anio, rangos };
+    return { bytes, filas: bloques.reduce((t, b) => t + b.datos.length, 0), agregados: creados, duplicados: dup.length, sinFila: sinFila.map(r => r.cat), otroAnio: otroAnio.length, hoja: anio, rangos };
   }
   GEN.estadisticaInst = estadisticaInst;
 })(typeof window !== 'undefined' ? window : globalThis);
