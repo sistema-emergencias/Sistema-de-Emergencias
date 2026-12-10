@@ -638,6 +638,9 @@ async function loadHist(){
 }
 let HISTROWS=null,CARGAS_RAW={},CARGAS=[],HM=new Set();
 async function loadAll(){
+  /* las tres lecturas del servidor salen a la vez (antes esperaba una por una) */
+  const lP=call('lista',{desde:LAST});lP.catch(()=>{});
+  const pP=ROL!=='central'?call('personalGet'):null;if(pP)pP.catch(()=>{});
   if(HISTROWS===null){
     const h=ROL==='central'?null:await loadHist();HISTROWS=[];
     if(h){
@@ -651,10 +654,10 @@ async function loadAll(){
   }
   if(HISTROWS&&HISTROWS.length&&!window._nb){window._nb=1;try{const mx={};HISTROWS.forEach(r=>{const y=String(r.fecha||'').slice(0,4);if(!/^\d{4}$/.test(y))return;const m=/^HI-\d{4}-(\d+)$/.exec(r.id||'');mx[y]=mx[y]||{hi:0,ca:0};if(m)mx[y].hi=Math.max(mx[y].hi,+m[1]);else if(!/^EMFM-/.test(r.id||''))mx[y].ca++});
     Object.keys(mx).forEach(y=>{const n=mx[y].hi+mx[y].ca;if(n>0&&!/^HI-/.test(y))call('numBase',{anio:y,n}).catch(()=>{})})}catch(e){}}
-  const l=need(await call('lista',{desde:LAST}));MODIF=l.modif||MODIF;
+  const l=need(await lP);MODIF=l.modif||MODIF;
   l.regs.forEach(o=>{REGS.set(o.tmp,o);LAST=Math.max(LAST,o.actualizado||0)});
   if(Array.isArray(l.tmps)){const vivos=new Set(l.tmps);[...REGS.keys()].forEach(k=>{if(!vivos.has(k))REGS.delete(k)})}   /* eliminados: salen de la estadística */
-  if(ROL!=='central')try{const p=need(await call('personalGet'));ROSTER=(p.personal||[]).map(x=>({...x,nombre:String(x.nombre),cedula:String(x.cedula||''),activo:String(x.activo).toLowerCase()!=='no',operativo:String(x.operativo).toLowerCase()!=='no'}))}catch(e){}
+  if(ROL!=='central')try{const p=need(await pP);ROSTER=(p.personal||[]).map(x=>({...x,nombre:String(x.nombre),cedula:String(x.cedula||''),activo:String(x.activo).toLowerCase()!=='no',operativo:String(x.operativo).toLowerCase()!=='no'}))}catch(e){}
   HM=new Set(l.hm||HM);   /* filas del histórico / carga manual que ya son registros del sistema */
   const rows=HISTROWS.filter(x=>!HM.has(x.id));
   REGS.forEach(o=>{if(o.cat&&o.fecha&&!o.anulado&&o.estado==='final')rows.push(toRow(o))});
@@ -1740,6 +1743,8 @@ async function admGfm(){
 /* registros que se llenaron directo en el Formulario de Google y no están en el sistema */
 function formImportUI(){
   const w=H('div',{className:'card',style:'margin-top:14px'}),ms=H('div',{className:'derived',role:'status'}),lista=H('div'),est=H('div',{className:'derived'});
+  const d0=new Date(),dd=H('input',{type:'date',value:d0.getFullYear()+'-'+String(d0.getMonth()+1).padStart(2,'0')+'-01'});{const p=new Date(d0.getFullYear(),d0.getMonth()-1,1);dd.value=p.getFullYear()+'-'+String(p.getMonth()+1).padStart(2,'0')+'-01'}
+  const ddL=H('label',{className:'derived'},'Revisar desde: ');ddL.append(dd);
   const rv=H('button',{className:'btn alt sm',textContent:'Revisar lo que falta'}),tg=H('label',{className:'derived'}),ck=H('input',{type:'checkbox'});
   tg.append(ck,' Revisar el formulario cada hora e importar automáticamente lo nuevo');
   const pintaEst=r=>{est.textContent=r.auto?('Revisión automática ACTIVA.'+(r.ultimo?' Última importación: '+new Date(r.ultimo).toLocaleString('es-CO')+' ('+r.ultimoN+' registro(s)).':'')):'Revisión automática apagada.';ck.checked=!!r.auto};
@@ -1751,7 +1756,7 @@ function formImportUI(){
       '<h4>Respuestas tal como están en el Excel</h4><table><tr><th>Pregunta</th><th>Respuesta</th></tr>'+(x.crudo||[]).map(q=>'<tr><td>'+esc(q[0])+'</td><td>'+esc(q[1])+'</td></tr>').join('')+'</table><div class="dl"><button class="btn alt" id="fi-no">Cerrar</button></div>',()=>{$('fi-no').onclick=dlgCerrar})};
   rv.onclick=async()=>{ms.textContent='Revisando la hoja de respuestas del formulario…';lista.innerHTML='';
     try{
-      const r=need(await call('formImportar',{modo:'ver'},{ms:90000}));
+      const r=need(await call('formImportar',{modo:'ver',desdeFecha:dd.value||''},{ms:90000}));
       ms.textContent=(r.pend.length?('Hay '+r.pend.length+' registro(s) en el Excel del formulario que NO están en el sistema ('+r.dup+' ya estaban; '+r.revisadas+' revisados, desde el 1.º de '+MESES_RC[+r.desde.slice(5,7)-1].toLowerCase()+' de '+r.desde.slice(0,4)+'). Toque una fila para ver el detalle.'):('No falta nada: los '+r.revisadas+' registro(s) del Excel desde el '+r.desde.split('-').reverse().join('/')+' ya están en el sistema.'));
       if(!r.pend.length)return;
       const t=H('table');t.innerHTML='<tr><th></th><th>Fecha</th><th>Incidente o actividad</th><th>Lugar</th><th>Coordenadas</th></tr>';
@@ -1759,12 +1764,12 @@ function formImportUI(){
       const cks=[];r.pend.forEach(x=>{const dup=ya.has([x.fecha,sinAcento(x.cat),sinAcento(x.dir||'')].join('|'));const c=H('input',{type:'checkbox',checked:!dup,disabled:dup});c.onclick=e=>e.stopPropagation();if(!dup)cks.push([c,x.id]);const tr=H('tr',{style:'cursor:pointer',title:'Ver el detalle'});tr.onclick=()=>detalle(x);tr.append(H('td',{},c),H('td',{},x.fecha),H('td',{},x.cat||'—'),H('td',{},[x.dir,x.bar].filter(Boolean).join(' · ')||'—'),H('td',{},dup?'Ya está en el sistema (no se importa)':x.coord?'sí':'no'));t.append(tr)});
       const im=H('button',{className:'btn',textContent:'Importar las seleccionadas'});
       im.onclick=async()=>{im.disabled=true;try{const ids=cks.filter(a=>a[0].checked).map(a=>a[1]);if(!ids.length){ms.textContent='Marque al menos una.';return}
-        const g=need(await call('formImportar',{modo:'importar',ids},{ms:180000}));
+        const g=need(await call('formImportar',{modo:'importar',ids,desdeFecha:dd.value||''},{ms:180000}));
         ms.textContent='Se importaron '+g.n+' registro(s): '+g.num.join(', ')+'. Ya aparecen en Registros y en las estadísticas.'+(g.quedan?' Quedan '+g.quedan+' más: vuelva a revisar.':'');lista.innerHTML='';try{await loadAll();renderPanel()}catch(e){}
       }catch(e){ms.textContent=humanErr(e)}finally{im.disabled=false}};
       lista.append(H('div',{className:'scroll'},t),H('div',{className:'dl'},im));
     }catch(e){ms.textContent=humanErr(e)}};
-  w.append(H('h4',{},'Registros que quedaron solo en el Formulario'),H('p',{className:'derived'},'Lee el Excel donde se guardan las respuestas del formulario (lo que se borre allí no se importa) y trae al sistema lo que no esté. Siempre se revisa desde el 1.º del mes anterior. Cada registro queda con consecutivo EMFA-AAAA-NNNNN, completo, en el listado de Registros y en las estadísticas, y se le pueden agregar fotos y demás. Nunca sube dos veces el mismo registro.'),H('div',{className:'dl'},rv),ms,lista,tg,est);
+  w.append(H('h4',{},'Registros que quedaron solo en el Formulario'),H('p',{className:'derived'},'Lee el Excel donde se guardan las respuestas del formulario (lo que se borre allí no se importa) y trae al sistema lo que no esté. La fecha «Revisar desde» viene en el 1.º del mes anterior; cámbiela si necesita revisar más atrás (la revisión automática cada hora siempre usa el 1.º del mes anterior). Cada registro queda con consecutivo EMFA-AAAA-NNNNN, completo, en el listado de Registros y en las estadísticas, y se le pueden agregar fotos y demás. Nunca sube dos veces el mismo registro.'),H('div',{className:'dl'},ddL,rv),ms,lista,tg,est);
   return w}
 
 /* --- histórico --- */
@@ -2643,7 +2648,7 @@ function toast(t,mal){const b=$('toasts');if(!b)return;const d=document.createEl
     if(d._xObs)return;d._xObs=true;
     const poner=()=>{if(!d.open&&!d.innerHTML)return;if(d.firstElementChild&&d.firstElementChild.classList&&d.firstElementChild.classList.contains('dlg-x'))return;
       const b=document.createElement('button');b.type='button';b.className='dlg-x';b.textContent='✕';b.title='Cerrar';b.setAttribute('aria-label','Cerrar la ventana');
-      b.onclick=e=>{e.preventDefault();const alt=[...d.querySelectorAll('button')].find(x=>x!==b&&/^(Cerrar|Cancelar|Salir|Listo|No)\b/i.test((x.textContent||'').trim())&&!x.disabled);if(alt)alt.click();else d.close()};
+      b.onclick=e=>{e.preventDefault();try{typeof dlgCerrar==='function'&&d.id==='dlg'?dlgCerrar():d.close()}catch(x){d.close()}};
       d.insertBefore(b,d.firstChild)};
     new MutationObserver(()=>{if(!d.firstElementChild||!d.firstElementChild.classList.contains('dlg-x'))poner()}).observe(d,{childList:true});
     poner()}

@@ -2200,7 +2200,7 @@ const fhTxt=t=>new Date(t).toLocaleString('es-CO',{day:'2-digit',month:'2-digit'
     if(d._xObs)return;d._xObs=true;
     const poner=()=>{if(!d.open&&!d.innerHTML)return;if(d.firstElementChild&&d.firstElementChild.classList&&d.firstElementChild.classList.contains('dlg-x'))return;
       const b=document.createElement('button');b.type='button';b.className='dlg-x';b.textContent='✕';b.title='Cerrar';b.setAttribute('aria-label','Cerrar la ventana');
-      b.onclick=e=>{e.preventDefault();const alt=[...d.querySelectorAll('button')].find(x=>x!==b&&/^(Cerrar|Cancelar|Salir|Listo|No)\b/i.test((x.textContent||'').trim())&&!x.disabled);if(alt)alt.click();else d.close()};
+      b.onclick=e=>{e.preventDefault();try{typeof dlgCerrar==='function'&&d.id==='dlg'?dlgCerrar():d.close()}catch(x){d.close()}};
       d.insertBefore(b,d.firstChild)};
     new MutationObserver(()=>{if(!d.firstElementChild||!d.firstElementChild.classList.contains('dlg-x'))poner()}).observe(d,{childList:true});
     poner()}
@@ -3003,7 +3003,7 @@ function avisarPend(){
 }}
 /* al pulsar «Realizar registro»: ¿es el reporte de una emergencia pendiente o asignada? (consecutivo, fecha, categoría) */
 preguntarVinculo=async function(actual){
-  if(online)await repPendPoll();
+  if(online)await Promise.race([repPendPoll(),new Promise(r=>setTimeout(r,350))]);
   const cand=PEND.lista.map(p=>({id:p.id,num:p.num,msg:p.msg,lugar:p.lugar,fecha:p.cierre||p.cuando,p}));
   (ASIG.lista||[]).filter(x=>x.estado!=='asignado'&&x.emerg&&debeReportar(x)&&!cand.some(c=>c.id===x.emerg)).forEach(x=>{const e=x.emergencia||{};cand.push({id:x.emerg,num:e.num,msg:e.msg,lugar:e.lugar,fecha:e.cuando||Date.now(),x})});
   if(!cand.length)return false;
@@ -3246,7 +3246,7 @@ function etiquetaBorrador(){
   return t||'sin título todavía';
 }
 abrirRegistro=async function(){
-  if(online)await repPendPoll();   /* sin internet se usan los pendientes guardados en el teléfono */
+  if(online){const pp=repPendPoll();await Promise.race([pp,new Promise(r=>setTimeout(r,350))])}   /* no espera a la red más de 0,35 s: usa los pendientes ya guardados y se actualiza solo */
   const enCurso=(REG&&REG.estado!=='final')||(!REG&&D&&D.fecha&&hasContent({datos:D}));
   const ligado=(D&&D.extra&&D.extra._llam)||'';
   const cand=(PEND.lista||[]).map(p=>({id:p.id,num:p.num,msg:p.msg,lugar:p.lugar,fecha:p.cierre||p.cuando,p}));
@@ -3887,8 +3887,8 @@ async function main(){
   startApp();
   if(!(await restoreCurrent()))await nuevaEmergencia(true);
   show('menu');
-  limpiar().catch(()=>{});
-  sync();flushSos();flushConsent();
+  setTimeout(()=>limpiar().catch(()=>{}),3000);
+  sync();flushSos();setTimeout(()=>{try{flushConsent()}catch(e){}},4000);   /* lo no urgente espera a que la pantalla ya esté lista */
   reanudarSos();
   startTrack();                       // la ubicación empieza sola al abrir
   if(online)pingRoster().then(r=>{if(r&&r.ok){if(!REG||REG.estado!=='final')renderStep();pintarPwBan();pintarMenu();pintarMarca();marcaImagenes();pedirConsentimiento()}else if(r&&r.error==='clave')sesionInvalida()}).catch(()=>{});
@@ -3900,7 +3900,7 @@ async function main(){
   else if(qp.get('chat')){history.replaceState(null,'',location.pathname);setTimeout(()=>irA('chat'),500)}
   else if(qp.get('alerta')){history.replaceState(null,'',location.pathname);setTimeout(()=>irA('alerta'),500)}
   setTimeout(()=>recordarBorradores(true),4000);
-  chatPoll();
+  setTimeout(()=>{try{chatPoll()}catch(e){}},6000);
   updateTrackUI();
 }
 main();
