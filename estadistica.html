@@ -940,7 +940,8 @@ async function backup(){
 /* ----- Conexión y formulario de Google ----- */
 async function renderCfg(){
   const fin=[...REGS.values()].filter(o=>o.estado==='final');
-  const ok=fin.filter(o=>String(o.form).indexOf('enviado')===0).length,mal=fin.filter(o=>String(o.form).indexOf('enviado')!==0);
+  const yaEn=o=>/^(enviado|importado)/i.test(String(o.form))||o.usuario==='formulario'||o.usuario==='manual'||/^(FRM|HM)-/.test(String(o.tmp||''))||(o.num&&/^EMFA-/.test(o.num));   /* lo que vino del formulario o ya se envió nunca se ofrece para reenviar */
+  const ok=fin.filter(yaEn).length,mal=fin.filter(o=>!yaEn(o));
   $('c_sum').textContent=(HISTOK?'Histórico cargado. ':'Histórico sin cargar (pestaña Histórico). ')+nf.format(REGS.size)+' registros recibidos de los teléfonos, '+nf.format(fin.length)+' terminados. Respondidos en el Formulario de Google: '+nf.format(ok)+(mal.length?'. Pendientes: '+mal.length+'.':'.');
   $('c_tab').innerHTML=mal.length?'<tr><th>Registro</th><th>Categoría</th><th>Estado del formulario</th><th></th></tr>'+mal.slice(0,60).map(o=>'<tr><td class="m">'+esc(o.num)+'</td><td>'+esc(tc(o.cat))+'</td><td>'+esc(o.form||'sin enviar')+'</td><td><button class="btn alt sm" data-rf="'+esc(o.tmp)+'">Reenviar</button></td></tr>').join(''):'';
   $('c_tab').querySelectorAll('[data-rf]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{const r=need(await call('reenviarForm',{tmp:b.dataset.rf}));const o=REGS.get(b.dataset.rf);if(o)o.form=r.form;$('c_msg').textContent='Resultado: '+r.form}catch(e){$('c_msg').textContent='No se pudo: '+e.message}renderCfg()});
