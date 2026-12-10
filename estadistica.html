@@ -664,6 +664,8 @@ async function loadAll(){
   l.regs.forEach(o=>{REGS.set(o.tmp,o);LAST=Math.max(LAST,o.actualizado||0)});
   if(Array.isArray(l.tmps)){const vivos=new Set(l.tmps);[...REGS.keys()].forEach(k=>{if(!vivos.has(k))REGS.delete(k)})}   /* eliminados: salen de la estadística */
   if(ROL!=='central')try{const p=need(await pP);ROSTER=(p.personal||[]).map(x=>({...x,nombre:String(x.nombre),cedula:String(x.cedula||''),activo:String(x.activo).toLowerCase()!=='no',operativo:String(x.operativo).toLowerCase()!=='no'}))}catch(e){}
+  const nF=v=>{if(v instanceof Date)return isNaN(v)?'':v.toISOString().slice(0,10);const t=String(v==null?'':v).trim();let m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');m=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{1,4})/.exec(t);if(m)return m[3].padStart(4,'0')+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');return t};
+  HISTROWS.forEach(x=>{x.fecha=nF(x.fecha)});REGS.forEach(o=>{o.fecha=nF(o.fecha)});   /* cualquier forma de fecha queda como AAAA-MM-DD; así ningún registro se pierde en filtros ni listas */
   HM=new Set(l.hm||HM);   /* filas del histórico / carga manual que ya son registros del sistema */
   const rows=HISTROWS.filter(x=>!HM.has(x.id));
   REGS.forEach(o=>{if(o.cat&&o.fecha&&!o.anulado&&o.estado==='final')rows.push(toRow(o))});
@@ -748,7 +750,7 @@ function renderRecs(){
   /* TODO lo que el sistema tiene debe poder verse: con «todo el histórico» sin filtros va todo; con cualquier periodo, lo de fecha vacía o imposible también */
   const _en=new Set(CUR);let _todos=ALL.filter(r=>!_en.has(r)&&(_raro(r)||(_per.p==='todo'&&_sinF)));
   const _tm=new Set(ALL.concat(CUR).filter(r=>r.tmp).map(r=>r.tmp));
-  _todos=_todos.concat([...REGS.values()].filter(o=>o.estado==='final'&&!o.anulado&&!_tm.has(o.tmp)&&(!o.cat||_raro(o)||!_okF(o.fecha)||(_per.p==='todo'&&_sinF))).map(toRow));
+  _todos=_todos.concat([...REGS.values()].filter(o=>!o.anulado&&!_tm.has(o.tmp)&&!(o.estado!=='final'&&o.cat&&o.fecha)&&(!o.cat||_raro(o)||!_okF(o.fecha)||(_per.p==='todo'&&_sinF&&o.estado==='final'))).map(toRow));
   const q=$('q').value.trim().toLowerCase(),base=CUR.concat(_todos,[...REGS.values()].filter(o=>o.cat&&o.fecha&&!o.anulado&&o.estado!=='final').map(toRow),$('showanul')&&$('showanul').checked?[...REGS.values()].filter(o=>o.anulado&&o.cat).map(toRow).concat(typeof ELIMROWS!=='undefined'?ELIMROWS:[]):[]);
   /* una sola tabla: cada registro con los datos de su emergencia; las emergencias sin reporte aparecen como filas propias */
   const em=(typeof AT!=='undefined'&&AT.lista)||[],porNum={},usados=new Set();
@@ -1762,8 +1764,8 @@ async function admGfm(){
 function formImportUI(){
   const w=H('div',{className:'card',style:'margin-top:14px'}),ms=H('div',{className:'derived',role:'status'}),lista=H('div'),est=H('div',{className:'derived'});
   const d0=new Date(),dd=H('input',{type:'date',style:'height:38px;box-sizing:border-box',value:d0.getFullYear()+'-'+String(d0.getMonth()+1).padStart(2,'0')+'-01'});{const p=new Date(d0.getFullYear(),d0.getMonth()-1,1);dd.value=p.getFullYear()+'-'+String(p.getMonth()+1).padStart(2,'0')+'-01'}
-  const ddL=H('label',{className:'derived'},'Revisar desde: ');ddL.append(dd);
-  const rv=H('button',{className:'btn alt',textContent:'Revisar',style:'height:38px;box-sizing:border-box;padding:0 16px'}),tg=H('label',{className:'derived'}),ck=H('input',{type:'checkbox'});
+  dd.style.width='auto';const ddL=H('label',{className:'derived',style:'display:flex;flex-direction:row;align-items:center;gap:8px;margin:0'},'Revisar desde:');ddL.append(dd);
+  const rv=H('button',{className:'btn alt',textContent:'Revisar',style:'height:38px;min-height:38px;line-height:1;box-sizing:border-box;padding:0 16px;margin:0'}),tg=H('label',{className:'derived'}),ck=H('input',{type:'checkbox'});
   tg.append(ck,' Revisar el formulario cada hora e importar automáticamente lo nuevo');
   const pintaEst=r=>{est.textContent=r.auto?('Revisión automática ACTIVA.'+(r.ultimo?' Última importación: '+new Date(r.ultimo).toLocaleString('es-CO')+' ('+r.ultimoN+' registro(s)).':'')):'Revisión automática apagada.';ck.checked=!!r.auto};
   call('formImportar',{modo:'estado'}).then(r=>{if(r&&r.ok)pintaEst(r)}).catch(()=>{});
@@ -1787,7 +1789,7 @@ function formImportUI(){
       }catch(e){ms.textContent=humanErr(e)}finally{im.disabled=false}};
       lista.append(H('div',{className:'scroll'},t),H('div',{className:'dl'},im));
     }catch(e){ms.textContent=humanErr(e)}};
-  w.append(H('h4',{},'Registros que quedaron solo en el Formulario'),H('p',{className:'derived'},'Lee el Excel donde se guardan las respuestas del formulario (lo que se borre allí no se importa) y trae al sistema lo que no esté. La fecha «Revisar desde» viene en el 1.º del mes anterior; cámbiela si necesita revisar más atrás (la revisión automática cada hora siempre usa el 1.º del mes anterior). Cada registro queda con consecutivo EMFA-AAAA-NNNNN, completo, en el listado de Registros y en las estadísticas, y se le pueden agregar fotos y demás. Nunca sube dos veces el mismo registro.'),H('div',{className:'dl'},ddL,rv),ms,lista,tg,est);
+  w.append(H('h4',{},'Registros que quedaron solo en el Formulario'),H('p',{className:'derived'},'Lee el Excel donde se guardan las respuestas del formulario (lo que se borre allí no se importa) y trae al sistema lo que no esté. La fecha «Revisar desde» viene en el 1.º del mes anterior; cámbiela si necesita revisar más atrás (la revisión automática cada hora siempre usa el 1.º del mes anterior). Cada registro queda con consecutivo EMFA-AAAA-NNNNN, completo, en el listado de Registros y en las estadísticas, y se le pueden agregar fotos y demás. Nunca sube dos veces el mismo registro.'),H('div',{className:'dl',style:'display:flex;flex-wrap:wrap;align-items:center;gap:10px'},ddL,rv),ms,lista,tg,est);
   return w}
 
 /* --- histórico --- */
