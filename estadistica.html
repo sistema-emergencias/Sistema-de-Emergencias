@@ -339,7 +339,7 @@ dialog .dlg-x:hover,dialog .dlg-x:focus-visible{outline:2px solid currentColor}
 
       <div id="p-reg" class="sec" hidden>
         <div class="card" id="v-pend-card"><div id="v-pend"></div></div>
-        <div class="card"><label>Buscar<input id="q" placeholder="Número, categoría, dirección, barrio, descripción o fecha (23/12/2026)"></label><label class="only-master" style="flex-direction:row;display:flex;gap:8px;align-items:center;margin-top:8px" hidden><input type="checkbox" id="showanul" style="width:auto"> Mostrar también los registros eliminados</label></div>
+        <div class="card"><label>Buscar<input id="q" placeholder="Número, categoría, dirección, barrio, descripción o fecha"></label><label class="only-master" style="flex-direction:row;display:flex;gap:8px;align-items:center;margin-top:8px" hidden><input type="checkbox" id="showanul" style="width:auto"> Mostrar también los registros eliminados</label></div>
         <div class="scroll"><table id="rtab"></table></div>
         <div class="tools"><button class="btn alt sm" id="prev">Anterior</button><span class="derived" id="pg"></span><button class="btn alt sm" id="next">Siguiente</button></div>
         <div class="card" id="detail" hidden></div>
@@ -617,7 +617,7 @@ function fillFilters(){
   $('fcat').value=a;$('ftipo').value=b;
 }
 function refreshSelectors(first){
-  const yrs=[...new Set(ALL.map(r=>+r.fecha.slice(0,4)))].sort((a,b)=>b-a);
+  const yrs=[...new Set(ALL.map(r=>+String(r.fecha||"").slice(0,4)))].sort((a,b)=>b-a);
   const cur=new Date().getFullYear();if(!yrs.includes(cur))yrs.unshift(cur);
   const keep=$('fanio').value;
   $('fanio').innerHTML=yrs.map(y=>'<option>'+y+'</option>').join('');$('fanio').value=(!first&&yrs.map(String).includes(keep))?keep:String(cur);
@@ -743,7 +743,13 @@ function repEmerg(x){
 }
 let RSORT={k:'',dir:0};
 function renderRecs(){
-  const q=$('q').value.trim().toLowerCase(),base=CUR.concat([...REGS.values()].filter(o=>o.cat&&o.fecha&&!o.anulado&&o.estado!=='final').map(toRow),$('showanul')&&$('showanul').checked?[...REGS.values()].filter(o=>o.anulado&&o.cat).map(toRow).concat(typeof ELIMROWS!=='undefined'?ELIMROWS:[]):[]);
+  const _per=period(),_sinF=!$('ftipo').value&&!$('fcat').value,_okF=y=>/^\d{4}-\d{2}-\d{2}/.test(String(y||'')),_yy=+String(new Date().getFullYear());
+  const _raro=r=>{const y=+String(r.fecha||'').slice(0,4);return !(y>=2000&&y<=_yy+1)};
+  /* TODO lo que el sistema tiene debe poder verse: con «todo el histórico» sin filtros va todo; con cualquier periodo, lo de fecha vacía o imposible también */
+  const _en=new Set(CUR);let _todos=ALL.filter(r=>!_en.has(r)&&(_raro(r)||(_per.p==='todo'&&_sinF)));
+  const _tm=new Set(ALL.concat(CUR).filter(r=>r.tmp).map(r=>r.tmp));
+  _todos=_todos.concat([...REGS.values()].filter(o=>o.estado==='final'&&!o.anulado&&!_tm.has(o.tmp)&&(!o.cat||_raro(o)||!_okF(o.fecha)||(_per.p==='todo'&&_sinF))).map(toRow));
+  const q=$('q').value.trim().toLowerCase(),base=CUR.concat(_todos,[...REGS.values()].filter(o=>o.cat&&o.fecha&&!o.anulado&&o.estado!=='final').map(toRow),$('showanul')&&$('showanul').checked?[...REGS.values()].filter(o=>o.anulado&&o.cat).map(toRow).concat(typeof ELIMROWS!=='undefined'?ELIMROWS:[]):[]);
   /* una sola tabla: cada registro con los datos de su emergencia; las emergencias sin reporte aparecen como filas propias */
   const em=(typeof AT!=='undefined'&&AT.lista)||[],porNum={},usados=new Set();
   em.forEach(x=>{if(x.num)porNum[x.num]=x});
@@ -3819,9 +3825,7 @@ function renderHisCard(){
 function renderFiCard(){
   const c=$('fi-card');if(!c)return;if(!esMaster()){c.hidden=true;return}c.hidden=false;
   if(c._ok)return;c._ok=1;
-  const d=document.createElement('details');d.id='fi-det';d.dataset.rec='fi';const sm=document.createElement('summary');sm.innerHTML='<b>Registros que quedaron solo en el Formulario</b>';d.append(sm);
-  const w=formImportUI();w.style.margin='8px 0 0';w.style.border='0';w.style.padding='0';
-  const h=w.querySelector('h4');if(h)h.remove();d.append(w);c.append(d);
+  const w=formImportUI();w.style.margin='0';w.style.border='0';w.style.padding='0';c.append(w);
 }
 {const rc0=renderCarga;renderCarga=function(){rc0();try{renderHisCard()}catch(e){}try{renderFiCard()}catch(e){}}}
 
