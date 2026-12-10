@@ -2428,17 +2428,17 @@ async function repEstadistica(btn){
   await run(m,async()=>{
     const hoy=new Date().getFullYear();let anio=+String(per.from).slice(0,4);
     const anios=(anio>=2013&&anio<=2100&&per.p!=='todo')?[anio]:[2021,2022,2023,2024,2025,2026].filter(y=>y<=hoy||y===2026);
-    let bytes=await tpl('estadistica_institucional.xlsx'),ag=0,du=0,sf=[],fl=0,pan=0;const fallas=[];
+    let bytes=await tpl('estadistica_institucional.xlsx'),ag=0,du=0,sf=[],fl=0,pan=0,rp=0;const fallas=[];
     for(const y of anios){
       const rows=ALL.filter(r=>String(r.fecha).slice(0,4)===String(y)&&!r.anulado);
       if(!rows.length)continue;
       m.textContent='Actualizando el libro institucional: hoja '+y+'…';
-      try{const r=await GEN.estadisticaInst(JSZip,bytes,{anio:y,rows});bytes=r.bytes;ag+=r.agregados;du+=r.duplicados;sf=sf.concat(r.sinFila);fl+=r.filas||0;pan+=rows.length}catch(e){fallas.push(y+': '+(e&&e.message||e))}
+      try{const r=await GEN.estadisticaInst(JSZip,bytes,{anio:y,rows});bytes=r.bytes;ag+=r.agregados;du+=r.duplicados;sf=sf.concat(r.sinFila);fl+=r.filas||0;pan+=rows.length;rp+=r.reemplazadas||0}catch(e){fallas.push(y+': '+(e&&e.message||e))}
     }
     anio=anios[anios.length-1];
     const r={bytes,agregados:ag,duplicados:du,sinFila:sf};
     await save('ESTADISTICA EMERGENCIAS ANOS '+anio+' - CBV LA UNION.xlsx',r.bytes);
-    m.textContent='Listo: '+r.agregados+' registro(s) nuevo(s) agregado(s) en las hojas '+anios.join(', ')+', '+r.duplicados+' ya estaban (no se duplicaron)'+'. TOTAL en el libro: '+nf.format(fl)+' filas; en el panel (mismos años, sin filtros de tipo/categoría): '+nf.format(pan)+' registros'+(fl!==pan?' — la diferencia son filas que ya traía el libro institucional, registros repetidos (misma fecha, categoría y dirección) o categorías sin fila en el formato':'')+(r.sinFila.length?'. Sin fila en el formato institucional (no se agregaron): '+[...new Set(r.sinFila)].join(', '):'')+(fallas.length?'. Con problemas: '+fallas.join('; '):'')+'. Los totales y gráficos se recalculan al abrir en Excel.';
+    m.textContent='Listo: '+r.agregados+' registro(s) nuevo(s) agregado(s) en las hojas '+anios.join(', ')+', '+r.duplicados+' ya estaban (no se duplicaron)'+(rp?'. Se reemplazaron '+rp+' fila(s) del libro que tenían fecha errónea (p. ej. 0026) por la del sistema':'')+'. TOTAL en el libro: '+nf.format(fl)+' filas; en el panel (mismos años, sin filtros de tipo/categoría): '+nf.format(pan)+' registros'+(fl!==pan?' — la diferencia son filas que ya traía el libro institucional, registros repetidos (misma fecha, categoría y dirección) o categorías sin fila en el formato':'')+(r.sinFila.length?'. Sin fila en el formato institucional (no se agregaron): '+[...new Set(r.sinFila)].join(', '):'')+(fallas.length?'. Con problemas: '+fallas.join('; '):'')+'. Los totales y gráficos se recalculan al abrir en Excel.';
   });
   btn.disabled=false;
 }

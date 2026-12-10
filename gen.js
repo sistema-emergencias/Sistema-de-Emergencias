@@ -1440,11 +1440,16 @@ ${fotos.length ? `<div class="sec" style="page-break-before:always">14. REGISTRO
     /* duplicados: misma fecha + categoría + inicio de la dirección */
     const clave = (n, cat, dir) => n + '|' + norm(cat) + '|' + norm(dir).slice(0, 14);
     const vistos = new Set(); bloques.forEach(b => b.datos.forEach(f => vistos.add(clave(f.fecha, f.cat, f.dir))));
+    /* filas del libro con fecha imposible (p. ej. 23/12/0026): si el sistema tiene ese mismo evento con la fecha corregida, la fila mala se reemplaza (no queda duplicado) */
+    const malas = []; bloques.forEach(b => b.datos.forEach(f => { if (!f.fecha || f.fecha < 36526) malas.push({ b, f, k: norm(f.cat) + '|' + norm(f.dir).slice(0, 14) }); }));
+    let reemplazadas = 0;
     const nuevos = [], dup = [], sinFila = [], otroAnio = [], consPorClave = {}, consFila = {};
     (opts.rows || []).slice().sort((p, q) => String(p.fecha).localeCompare(String(q.fecha))).forEach(r => {
       const n = serial(r.fecha); if (n == null) return;
       if (String(r.fecha).slice(0, 4) !== anio) { otroAnio.push(r); return; }
       if (r.anulado) return;
+      { const km = norm(r.cat) + '|' + norm(r.dir).slice(0, 14), mi = malas.findIndex(x => x.k === km && km.length > 8);
+        if (mi >= 0) { const m = malas.splice(mi, 1)[0]; m.b.datos = m.b.datos.filter(d => d !== m.f); vistos.delete(clave(m.f.fecha, m.f.cat, m.f.dir)); reemplazadas++; } }
       if (oficiales.size && !oficiales.has(norm(r.cat))) { sinFila.push(r); return; }
       const k = clave(n, r.cat, r.dir);
       if (vistos.has(k)) { dup.push(r); if (r.id && (r.src === 'app' || /^EM(?:FM|FA)-/.test(String(r.id))) && !consPorClave[k]) consPorClave[k] = r.id; return; }
@@ -1569,7 +1574,7 @@ ${fotos.length ? `<div class="sec" style="page-break-before:always">14. REGISTRO
       zip.file('[Content_Types].xml', ct.replace(/<Override [^>]*calcChain[^>]*\/>/, ''));
     }
     const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
-    return { bytes, filas: bloques.reduce((t, b) => t + b.datos.length, 0), agregados: creados, duplicados: dup.length, sinFila: sinFila.map(r => r.cat), otroAnio: otroAnio.length, hoja: anio, rangos };
+    return { bytes, reemplazadas, filas: bloques.reduce((t, b) => t + b.datos.length, 0), agregados: creados, duplicados: dup.length, sinFila: sinFila.map(r => r.cat), otroAnio: otroAnio.length, hoja: anio, rangos };
   }
   GEN.estadisticaInst = estadisticaInst;
 })(typeof window !== 'undefined' ? window : globalThis);
