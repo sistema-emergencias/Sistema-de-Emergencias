@@ -2197,7 +2197,7 @@ const fhTxt=t=>new Date(t).toLocaleString('es-CO',{day:'2-digit',month:'2-digit'
 /* X para cerrar en la esquina superior derecha de TODAS las ventanas (se vuelve a poner sola cada vez que la ventana cambia de contenido) */
 (function(){
   function xDe(d){
-    if(d._xObs)return;d._xObs=true;
+    if(d._xObs||d.id==='lb')return;d._xObs=true;
     const poner=()=>{if(!d.open&&!d.innerHTML)return;if(d.firstElementChild&&d.firstElementChild.classList&&d.firstElementChild.classList.contains('dlg-x'))return;
       const b=document.createElement('button');b.type='button';b.className='dlg-x';b.textContent='✕';b.title='Cerrar';b.setAttribute('aria-label','Cerrar la ventana');
       b.onclick=e=>{e.preventDefault();try{typeof dlgCerrar==='function'&&d.id==='dlg'?dlgCerrar():d.close()}catch(x){d.close()}};
@@ -2347,9 +2347,9 @@ function nfDetalle(i){
     $('nd-del').onclick=()=>{nfBorrar([i.id]);toast('Notificación eliminada.');nfAbrir()};$('nd-back').onclick=nfAbrir});
 }
 function nfAbrir(){
-  const html=()=>'<h3>Notificaciones</h3><p class="derived" style="margin:0 0 6px">Toque una para ver su información. Deslícela a la izquierda para eliminarla.</p><div class="chips"><button class="btn alt sm" id="nf-todo" type="button">Marcar todas como revisadas</button><button class="btn alt sm" id="nf-del" type="button">Eliminar todas</button><button class="btn alt sm" id="nf-no" type="button">Cerrar</button></div>'+(NF.items.length?NF.items.map(i=>'<div class="ntf'+(NF.seen[i.id]?'':' new')+'" data-id="'+i.id+'" style="cursor:pointer"><div><b>'+esc(i.titulo)+'</b><br><span class="derived">'+esc(i.texto||'')+' · '+fhTxt(i.t)+(NF.seen[i.id]?' · revisada':'')+'</span></div></div>').join(''):'<p class="derived">No hay notificaciones.</p>');
+  const html=()=>'<h3>Notificaciones</h3><p class="derived" style="margin:0 0 6px">Toque una para ver su información. Deslícela a la izquierda para eliminarla.</p><div class="chips"><button class="btn alt sm" id="nf-todo" type="button">Marcar todas como revisadas</button><button class="btn alt sm" id="nf-del" type="button">Eliminar todas</button></div>'+(NF.items.length?NF.items.map(i=>'<div class="ntf'+(NF.seen[i.id]?'':' new')+'" data-id="'+i.id+'" style="cursor:pointer"><div><b>'+esc(i.titulo)+'</b><br><span class="derived">'+esc(i.texto||'')+' · '+fhTxt(i.t)+(NF.seen[i.id]?' · revisada':'')+'</span></div></div>').join(''):'<p class="derived">No hay notificaciones.</p>');
   const bind=d=>{
-    $('nf-no').onclick=dlgC;$('nf-todo').onclick=()=>{NF.items.forEach(i=>NF.seen[i.id]=1);nfGuardar();nfBadge();toast('Todas marcadas como revisadas.');dlgA(html(),bind)};
+    $('nf-todo').onclick=()=>{NF.items.forEach(i=>NF.seen[i.id]=1);nfGuardar();nfBadge();toast('Todas marcadas como revisadas.');dlgA(html(),bind)};
     $('nf-del').onclick=()=>{if(!NF.items.length)return;if(!confirm('¿Eliminar todas las notificaciones de este teléfono?'))return;nfBorrar(NF.items.map(i=>i.id));toast('Notificaciones eliminadas.');dlgA(html(),bind)};
     d.querySelectorAll('.ntf').forEach(r=>{const id=r.dataset.id;swipeDel(r,()=>{nfBorrar([id]);toast('Notificación eliminada.');dlgA(html(),bind)});r.onclick=()=>{if(r._swiped)return;const i=NF.items.find(x=>x.id===id);if(i)nfDetalle(i)}});
   };

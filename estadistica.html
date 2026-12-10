@@ -63,6 +63,11 @@ form{display:grid;gap:14px}
 label,.lbl{display:grid;gap:4px;font-size:13px;font-weight:500}
 label small,.lbl small{font-weight:400;color:var(--muted)}
 input,select,textarea{font:inherit;font-size:16px;color:var(--fg);background:var(--bg);border:1px solid var(--line);padding:9px 10px;width:100%;min-width:0}
+input[type=checkbox],input[type=radio]{width:auto;min-width:0;flex:none;padding:0;margin:0 8px 0 0;accent-color:var(--accent,#c62828);vertical-align:middle}
+label:has(>input[type=checkbox]),label:has(>input[type=radio]){display:flex;flex-direction:row;align-items:center;gap:8px;font-weight:500}
+label:has(>input[type=checkbox]) input,label:has(>input[type=radio]) input{margin:0}
+td>input[type=checkbox],th>input[type=checkbox]{margin:0}
+details>summary{cursor:pointer}
 textarea{min-height:76px;resize:vertical}
 .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -334,7 +339,7 @@ dialog .dlg-x:hover,dialog .dlg-x:focus-visible{outline:2px solid currentColor}
 
       <div id="p-reg" class="sec" hidden>
         <div class="card" id="v-pend-card"><div id="v-pend"></div></div>
-        <div class="card"><label>Buscar<input id="q" placeholder="Número, categoría, dirección, barrio o descripción"></label><label class="only-master" style="flex-direction:row;display:flex;gap:8px;align-items:center;margin-top:8px" hidden><input type="checkbox" id="showanul" style="width:auto"> Mostrar también los registros eliminados</label></div>
+        <div class="card"><label>Buscar<input id="q" placeholder="Número, categoría, dirección, barrio, descripción o fecha (23/12/2026)"></label><label class="only-master" style="flex-direction:row;display:flex;gap:8px;align-items:center;margin-top:8px" hidden><input type="checkbox" id="showanul" style="width:auto"> Mostrar también los registros eliminados</label></div>
         <div class="scroll"><table id="rtab"></table></div>
         <div class="tools"><button class="btn alt sm" id="prev">Anterior</button><span class="derived" id="pg"></span><button class="btn alt sm" id="next">Siguiente</button></div>
         <div class="card" id="detail" hidden></div>
@@ -427,6 +432,7 @@ dialog .dlg-x:hover,dialog .dlg-x:focus-visible{outline:2px solid currentColor}
       <div id="p-ser" class="sec" hidden>
         <div class="card only-master" id="his-card" hidden></div>
         <div class="card" id="carga-card"></div>
+        <div class="card only-master" id="fi-card" hidden></div>
         <div class="note">Los años hasta 2020 se guardaron con otro formato (totales por tipo de incidente y por mes) y se conservan como histórico estadístico. Los años siguientes se calculan con los reportes de la aplicación y con la información que se cargue aquí.</div>
         <div class="tools"><label>Año<select id="sanio"></select></label></div>
         <div class="scroll"><table id="stab"></table></div>
@@ -703,11 +709,14 @@ function renderPanel(){
     ['Promedio por mes',months?(tot/months).toLocaleString('es-CO',{maximumFractionDigits:1}):'—','en '+months+' meses con registros'],
     ['Contra el año anterior',dv==null?'—':(dv>0?'▲ +':'▼ ')+(dv*100).toLocaleString('es-CO',{maximumFractionDigits:0})+' %',prev?nf.format(prev.length)+' en el periodo anterior':'']]
     .map((k,i)=>'<div class="kpi"><div class="v'+(i===1?' s':'')+'">'+esc(k[1])+'</div><div class="k">'+esc(k[0])+(k[2]?' · '+esc(k[2]):'')+'</div></div>').join('');
-  drawMonths();page=0;renderRecs();renderExtras();
+  /* la lista de registros va primero y cada parte es independiente: un dato raro (p. ej. un año 0026) nunca debe dejar registros sin mostrar */
+  page=0;try{renderRecs()}catch(e){console.error(e)}
+  try{drawMonths()}catch(e){console.error(e)}
+  try{renderExtras()}catch(e){console.error(e)}
   if(!$('p-per').hidden)renderPers();
 }
 function drawMonths(){
-  const m={};curY().forEach(r=>{const k=r.fecha.slice(0,7);m[k]=(m[k]||0)+1});
+  const m={};curY().forEach(r=>{if(!/^(19|20)\d\d-\d\d/.test(String(r.fecha||'')))return;const k=r.fecha.slice(0,7);m[k]=(m[k]||0)+1});   /* fechas imposibles (0026…) no entran al gráfico, pero sí a la lista de registros */
   let ks=Object.keys(m).sort();if(!ks.length){$('cm').innerHTML='<p class="derived">Sin registros en este periodo.</p>';return}
   // rellenar meses vacíos entre extremos
   const all=[];let [y,mo]=ks[0].split('-').map(Number);const [ey,em]=ks[ks.length-1].split('-').map(Number);
@@ -740,7 +749,10 @@ function renderRecs(){
   em.forEach(x=>{if(x.num)porNum[x.num]=x});
   base.forEach(r=>{const x=porNum[r.id];if(x){r.em=x;usados.add(x.id)}});
   const extra=em.filter(x=>!usados.has(x.id)&&!(x.reporte&&REGS.has(x.reporte.tmp))).map(x=>{const f=new Date(x.cuando);const p=n=>String(n).padStart(2,'0');return {src:'llamado',id:x.num||'—',fecha:f.getFullYear()+'-'+p(f.getMonth()+1)+'-'+p(f.getDate()),hora:p(f.getHours())+':'+p(f.getMinutes()),cat:x.msg,dir:x.lugar,uni:null,veh:'',em:x,virtual:true}});
-  const rows=base.concat(extra).filter(r=>!q||[r.id,r.cat,r.dir,r.bar,r.desc,r.em&&r.em.cmdn].join(' ').toLowerCase().includes(q)).slice().sort((a,b)=>String(a.fecha+(a.hora||'')).localeCompare(String(b.fecha+(b.hora||'')))).reverse();
+  const fechaTxt=r=>{const f=String(r.fecha||'');const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(f);if(!m)return f;return f+' '+m[3]+'/'+m[2]+'/'+m[1]+' '+(+m[3])+'/'+(+m[2])+'/'+m[1]+' '+(MES[+m[2]-1]||'')+' '+(+m[3])+' de '+(MES[+m[2]-1]||'')};   /* se puede buscar 2026-12-23, 23/12/2026, «diciembre», etc. */
+  const qn=q.replace(/-/g,'/');
+  const anyo=Number(new Date().getFullYear());const raro=r=>{const y=+String(r.fecha||'').slice(0,4);return !(y>=2000&&y<=anyo+1)};   /* fechas imposibles (p. ej. 0026) van PRIMERO para no quedar escondidas al final */
+  const rows=base.concat(extra).filter(r=>!q||[r.id,r.cat,r.dir,r.bar,r.desc,r.em&&r.em.cmdn].join(' ').toLowerCase().includes(q)||fechaTxt(r).toLowerCase().replace(/-/g,'/').includes(qn)||fechaTxt(r).toLowerCase().includes(q)).slice().sort((a,b)=>String(a.fecha+(a.hora||'')).localeCompare(String(b.fecha+(b.hora||'')))).reverse().sort((a,b)=>(raro(b)?1:0)-(raro(a)?1:0));
   if(RSORT.dir){
     const vac=v=>v==null||v===''||v==='—';
     const nOf=r=>{const m=/^[A-Za-zÁÉÍÓÚ]+-(?:(\d{4})-)?(\d+)/.exec(String(r.id||'').trim());if(!m)return null;const y=+(m[1]||String(r.fecha||'').slice(0,4))||0;return y*1e7+ +m[2]};   /* EM-2026-00568 y HI-5: primero el año, luego el número; no importa el prefijo */
@@ -1738,14 +1750,14 @@ async function admGfm(){
     }catch(e){msg.textContent=humanErr(e)}};
   setBoxS('gfm',card(H('h3',{},'Conexión con su Formulario de Google'),
     H('ol',{className:'derived'},...['Abra su formulario con la MISMA cuenta de Google con la que creó este script y copie el enlace de EDICIÓN (el que termina en /edit, no el de «responder»).','Péguelo aquí y guárdelo.','Pulse «Leer las preguntas» para comprobar que el programa lo puede abrir y asignar cada pregunta a su dato.','Si dice que no tiene permiso: comparta el formulario, como editor, con la cuenta que aparece en Diagnóstico.'].map(x=>H('li',{},x))),
-    lbl('Enlace de edición del formulario',url),H('div',{className:'dl'},sv,rd),msg,box,formImportUI()));
+    lbl('Enlace de edición del formulario',url),H('div',{className:'dl'},sv,rd),msg,box));
 }
 /* registros que se llenaron directo en el Formulario de Google y no están en el sistema */
 function formImportUI(){
   const w=H('div',{className:'card',style:'margin-top:14px'}),ms=H('div',{className:'derived',role:'status'}),lista=H('div'),est=H('div',{className:'derived'});
-  const d0=new Date(),dd=H('input',{type:'date',value:d0.getFullYear()+'-'+String(d0.getMonth()+1).padStart(2,'0')+'-01'});{const p=new Date(d0.getFullYear(),d0.getMonth()-1,1);dd.value=p.getFullYear()+'-'+String(p.getMonth()+1).padStart(2,'0')+'-01'}
+  const d0=new Date(),dd=H('input',{type:'date',style:'height:38px;box-sizing:border-box',value:d0.getFullYear()+'-'+String(d0.getMonth()+1).padStart(2,'0')+'-01'});{const p=new Date(d0.getFullYear(),d0.getMonth()-1,1);dd.value=p.getFullYear()+'-'+String(p.getMonth()+1).padStart(2,'0')+'-01'}
   const ddL=H('label',{className:'derived'},'Revisar desde: ');ddL.append(dd);
-  const rv=H('button',{className:'btn alt sm',textContent:'Revisar lo que falta'}),tg=H('label',{className:'derived'}),ck=H('input',{type:'checkbox'});
+  const rv=H('button',{className:'btn alt',textContent:'Revisar',style:'height:38px;box-sizing:border-box;padding:0 16px'}),tg=H('label',{className:'derived'}),ck=H('input',{type:'checkbox'});
   tg.append(ck,' Revisar el formulario cada hora e importar automáticamente lo nuevo');
   const pintaEst=r=>{est.textContent=r.auto?('Revisión automática ACTIVA.'+(r.ultimo?' Última importación: '+new Date(r.ultimo).toLocaleString('es-CO')+' ('+r.ultimoN+' registro(s)).':'')):'Revisión automática apagada.';ck.checked=!!r.auto};
   call('formImportar',{modo:'estado'}).then(r=>{if(r&&r.ok)pintaEst(r)}).catch(()=>{});
@@ -2642,10 +2654,22 @@ const primeraTab=()=>{const b=[...document.querySelectorAll('#ptabs button')].fi
 
 /* ---------- avisos breves: solo resultados verificados ---------- */
 function toast(t,mal){const b=$('toasts');if(!b)return;const d=document.createElement('div');d.className='toast'+(mal?' bad':'');d.textContent=t;b.append(d);setTimeout(()=>d.remove(),mal?7000:3800)}
+/* secciones con desplegar/contraer: siempre empiezan contraídas; si la persona las deja abiertas, así quedan */
+(function(){
+  const K='cbv_det',leer=()=>{try{return JSON.parse(localStorage.getItem(K)||'{}')||{}}catch(e){return {}}};
+  const clave=d=>{let p=d.closest('[id]');const s=d.querySelector(':scope>summary');return (d.dataset.rec||(p?p.id:'')+'/'+(d.id||''))+'|'+(s?s.textContent.trim().slice(0,50):'')};
+  function marcar(d){
+    if(d._dt||d.closest('dialog'))return;d._dt=1;
+    const k=clave(d);d.open=!!leer()[k];
+    d.addEventListener('toggle',()=>{try{const o=leer();if(d.open)o[k]=1;else delete o[k];localStorage.setItem(K,JSON.stringify(o))}catch(e){}});
+  }
+  const todos=()=>document.querySelectorAll('details').forEach(marcar);
+  todos();new MutationObserver(todos).observe(document.body,{childList:true,subtree:true});
+})();
 /* X para cerrar en la esquina superior derecha de TODAS las ventanas (se vuelve a poner sola cada vez que la ventana cambia de contenido) */
 (function(){
   function xDe(d){
-    if(d._xObs)return;d._xObs=true;
+    if(d._xObs||d.id==='lb')return;d._xObs=true;
     const poner=()=>{if(!d.open&&!d.innerHTML)return;if(d.firstElementChild&&d.firstElementChild.classList&&d.firstElementChild.classList.contains('dlg-x'))return;
       const b=document.createElement('button');b.type='button';b.className='dlg-x';b.textContent='✕';b.title='Cerrar';b.setAttribute('aria-label','Cerrar la ventana');
       b.onclick=e=>{e.preventDefault();try{typeof dlgCerrar==='function'&&d.id==='dlg'?dlgCerrar():d.close()}catch(x){d.close()}};
@@ -3028,9 +3052,9 @@ function ntDetalle(i){
     if($('nd-ab'))$('nd-ab').onclick=()=>ntAbrir(i);$('nd-del').onclick=()=>{ntBorrar([i.id]);toast('Notificación eliminada.');centroNotif()};$('nd-back').onclick=centroNotif});
 }
 function centroNotif(){
-  const html=()=>'<h3>Notificaciones</h3><p class="derived" style="margin:0 0 6px">Toque una para ver su información. Deslícela hacia la izquierda para eliminarla.</p><div class="dl"><button class="btn alt sm" id="nt-todo">Marcar todas como revisadas</button><button class="btn alt sm" id="nt-del">Eliminar todas</button><button class="btn alt sm" id="nt-no">Cerrar</button></div><div id="nt-l">'+(NT.items.length?NT.items.map(i=>'<div class="ntf'+(NT.seen[i.id]?'':' new')+'" data-id="'+esc(i.id)+'" style="cursor:pointer"><div><b>'+esc(i.titulo)+'</b>'+(i.accion&&!NT.seen[i.id]?' <span class="pill warn">requiere atención</span>':'')+'<br><span class="derived">'+esc(i.texto||'')+' · '+fechaHora(i.t)+(NT.seen[i.id]?' · revisada':'')+'</span></div></div>').join(''):'<p class="derived">No hay notificaciones.</p>')+'</div>';
+  const html=()=>'<h3>Notificaciones</h3><p class="derived" style="margin:0 0 6px">Toque una para ver su información. Deslícela hacia la izquierda para eliminarla.</p><div class="dl"><button class="btn alt sm" id="nt-todo">Marcar todas como revisadas</button><button class="btn alt sm" id="nt-del">Eliminar todas</button></div><div id="nt-l">'+(NT.items.length?NT.items.map(i=>'<div class="ntf'+(NT.seen[i.id]?'':' new')+'" data-id="'+esc(i.id)+'" style="cursor:pointer"><div><b>'+esc(i.titulo)+'</b>'+(i.accion&&!NT.seen[i.id]?' <span class="pill warn">requiere atención</span>':'')+'<br><span class="derived">'+esc(i.texto||'')+' · '+fechaHora(i.t)+(NT.seen[i.id]?' · revisada':'')+'</span></div></div>').join(''):'<p class="derived">No hay notificaciones.</p>')+'</div>';
   const bind=d=>{
-    $('nt-no').onclick=dlgCerrar;$('nt-todo').onclick=()=>{NT.items.forEach(i=>NT.seen[i.id]=1);ntGuardar();ntBadge();toast('Todas marcadas como revisadas.');dlg(html(),bind)};
+    $('nt-todo').onclick=()=>{NT.items.forEach(i=>NT.seen[i.id]=1);ntGuardar();ntBadge();toast('Todas marcadas como revisadas.');dlg(html(),bind)};
     $('nt-del').onclick=()=>{if(!NT.items.length)return;if(!confirm('¿Eliminar todas las notificaciones de este equipo?'))return;ntBorrar(NT.items.map(i=>i.id));toast('Notificaciones eliminadas.');dlg(html(),bind)};
     d.querySelectorAll('.ntf').forEach(r=>{const id=r.dataset.id;swipeDel(r,()=>{ntBorrar([id]);toast('Notificación eliminada.');dlg(html(),bind)});r.onclick=()=>{if(r._swiped)return;const i=NT.items.find(x=>x.id===id);if(i)ntDetalle(i)}});
   };
@@ -3055,7 +3079,7 @@ function setBoxS(slot,...cards){const d=document.getElementById('as-'+slot);if(d
 async function admComunic(){
   const b=$('a-box');b.innerHTML='';
   [['app','Aplicación y alertas'],['wha','Avisos por WhatsApp y notificaciones del teléfono'],['gfm','Formulario de Google']].forEach(([k,t])=>{
-    const d=document.createElement('details');d.open=k==='app';d.className='card';d.innerHTML='<summary style="font-weight:700;cursor:pointer">'+t+'</summary><div id="as-'+k+'" class="sec"><p class="derived">Cargando…</p></div>';b.append(d)});
+    const d=document.createElement('details');d.className='card';d.innerHTML='<summary style="font-weight:700;cursor:pointer">'+t+'</summary><div id="as-'+k+'" class="sec"><p class="derived">Cargando…</p></div>';b.append(d)});
   await Promise.all([admApp(),admWha(),admGfm()]);
 }
 function renderAdm(sub){
@@ -3204,9 +3228,8 @@ function renderCarga(){
   c.innerHTML='<h3>Cargar información de emergencias</h3><p class="derived expl">Para sumar a la estadística emergencias que no se registraron por la aplicación (años anteriores o reportes en papel). Se hace en 3 pasos: descargue el formato, llénelo en Excel (Guardar como «CSV») y cárguelo. El sistema revisa fila por fila y le muestra lo que va a cargar antes de guardar. Puede cargar las veces que necesite; cada carga se puede quitar.</p>'+
    '<div class="dl"><button class="btn alt" id="cg-fmt">1. Descargar el formato</button><label class="btn" style="cursor:pointer">2. Elegir el archivo llenado<input type="file" id="cg-f" accept=".csv,text/csv" hidden></label></div>'+
    '<details style="margin-top:6px"><summary>Categorías reconocidas</summary><p class="derived">'+CATS.map(x=>esc(x)).join(' · ')+'</p></details><div id="cg-out" role="status"></div>'+
-   '<h4 style="margin:12px 0 4px">Cargas hechas</h4><div id="cg-lst">'+(CARGAS.length?CARGAS.map(x=>'<div class="ntf"><div><b>'+x.n+' emergencia(s)</b> · '+esc((x.meta.archivo||'archivo'))+'<br><span class="derived">'+(x.meta.t?fechaHora(x.meta.t):'')+(x.meta.por?' · '+esc(x.meta.por):'')+'</span></div><div class="dl"><button class="btn alt sm" data-q="'+esc(x.clave)+'">Quitar esta carga</button></div></div>').join(''):'<p class="derived">Todavía no se ha hecho ninguna carga.</p>')+'</div>';
+   '';
   $('cg-fmt').onclick=cargaPlantilla;
-  c.querySelectorAll('[data-q]').forEach(b=>b.onclick=async()=>{if(!confirm('¿Quitar esta carga? Las emergencias que trajo salen de la estadística.'))return;b.disabled=true;try{need(await call('cargaDel',{clave:b.dataset.q}));toast('Carga quitada.');CARGAS_RAW={};HISTROWS=null;await loadAll();refreshSelectors();renderPanel();renderCarga();renderSeries()}catch(e){toast('No se pudo quitar: '+humanErr(e),1);b.disabled=false}});
   $('cg-f').onchange=async()=>{
     const fl=$('cg-f').files[0];$('cg-f').value='';if(!fl)return;const out=$('cg-out');
     let v;try{v=cargaValidar(await fl.text())}catch(e){out.innerHTML='<p class="err">No se pudo leer el archivo.</p>';return}
@@ -3793,7 +3816,14 @@ function renderHisCard(){
   const info=$('his-info');renderAdmHisInfo(info);
   $('his-f').onchange=()=>{const x=$('his-f').files[0];$('his-f').value='';if(x)cargarHistorico(x,$('his-m')).then(()=>{renderAdmHisInfo(info);renderSeries&&renderSeries()})};
 }
-{const rc0=renderCarga;renderCarga=function(){rc0();try{renderHisCard()}catch(e){}}}
+function renderFiCard(){
+  const c=$('fi-card');if(!c)return;if(!esMaster()){c.hidden=true;return}c.hidden=false;
+  if(c._ok)return;c._ok=1;
+  const d=document.createElement('details');d.id='fi-det';d.dataset.rec='fi';const sm=document.createElement('summary');sm.innerHTML='<b>Registros que quedaron solo en el Formulario</b>';d.append(sm);
+  const w=formImportUI();w.style.margin='8px 0 0';w.style.border='0';w.style.padding='0';
+  const h=w.querySelector('h4');if(h)h.remove();d.append(w);c.append(d);
+}
+{const rc0=renderCarga;renderCarga=function(){rc0();try{renderHisCard()}catch(e){}try{renderFiCard()}catch(e){}}}
 
 
 
