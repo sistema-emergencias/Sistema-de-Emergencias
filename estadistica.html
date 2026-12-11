@@ -938,6 +938,8 @@ async function backup(){
 }
 
 /* ----- Conexión y formulario de Google ----- */
+function resumenPrueba(r){const x=r.canales||{};let m='Correo: '+x.correo+' · WhatsApp (destino general): '+x.whatsapp;const g=r.grupos||[];
+  if(g.length)m+=' — Grupos: '+g.map(y=>y.grupo+' → '+y.destino+': '+y.estado).join(' · ');else m+=' — No hay identificadores en las casillas de grupos (Emergencias, Bomberos, Empleados): no se probó ningún grupo.';return m}
 async function renderCfg(){
   const fin=[...REGS.values()].filter(o=>o.estado==='final');
   const yaEn=o=>/^(enviado|importado)/i.test(String(o.form))||o.usuario==='formulario'||o.usuario==='manual'||/^(FRM|HM)-/.test(String(o.tmp||''))||(o.num&&/^EMFA-/.test(o.num));   /* lo que vino del formulario o ya se envió nunca se ofrece para reenviar */
@@ -2007,7 +2009,7 @@ async function admApp(){
       CFGP.app=app;aplicarCfg(CFGP);msg.textContent='Guardado. Los teléfonos toman los cambios la próxima vez que abran la aplicación con internet.'
     }catch(e){msg.textContent='No se pudo guardar: '+humanErr(e)}b.disabled=false};
   const test=H('button',{className:'btn alt',textContent:'Enviar aviso de prueba (correo y WhatsApp)'});
-  test.onclick=async()=>{msg.textContent='Enviando prueba…';try{const r=need(await call('avisoPrueba'));const x=r.canales||{};msg.textContent='Correo: '+x.correo+' · WhatsApp: '+x.whatsapp+'. (Guarde antes los cambios si acaba de modificarlos.)'}catch(e){msg.textContent=humanErr(e)}};
+  test.onclick=async()=>{msg.textContent='Enviando prueba…';try{msg.textContent=resumenPrueba(need(await call('avisoPrueba',{},{ms:120000})))+' (Guarde antes los cambios si acaba de modificarlos.)'}catch(e){msg.textContent=humanErr(e)}};
   setBoxS('app',
     card(H('h3',{},'Textos de la aplicación'),H('div',{className:'tools'},lbl('Título de la aplicación del celular',t),lbl('Nombre de la institución',o))),
     card(H('h3',{},'Guardia y SOS'),H('div',{className:'tools'},lbl('Teléfono de la guardia (botones «Llamar» y WhatsApp, y mensaje de SOS)',gt),lbl('Segundos entre envíos de ubicación (normal)',gp),lbl('Segundos entre envíos con SOS activo',sgp),lbl('Horas que se guarda el recorrido de las unidades',rh)),
@@ -2505,7 +2507,7 @@ async function admWha(){
     if(p==='webhook')v={proveedor:'webhook',url:w.url||'',metodo:w.metodo||'GET',token:w.token||'',chats:w.chats||[]};
     need(await call('cfgSet',{clave:'whatsapp',valor:v}));msg.textContent='Guardado. Pulse «Enviar aviso de prueba» para comprobarlo.'}catch(e){msg.textContent='No se pudo: '+humanErr(e)}sv.disabled=false};
   const probar=H('button',{className:'btn alt',textContent:'Enviar aviso de prueba (correo y WhatsApp)'});
-  probar.onclick=async()=>{msg.textContent='Enviando…';try{const r=need(await call('avisoPrueba'));const x=r.canales||{};msg.textContent='Correo: '+x.correo+' · WhatsApp: '+x.whatsapp}catch(e){msg.textContent=humanErr(e)}};
+  probar.onclick=async()=>{msg.textContent='Enviando a todos los destinos…';try{msg.textContent=resumenPrueba(need(await call('avisoPrueba',{},{ms:120000})))}catch(e){msg.textContent=humanErr(e)}};
   const push=H('button',{className:'btn alt',textContent:'Enviar notificación de prueba a los teléfonos'});
   push.onclick=async()=>{msg.textContent='Enviando…';try{const r=need(await call('pushTest'));msg.textContent='Enviada a '+(r.suscripciones||0)+' teléfono(s) que activaron las notificaciones.'}catch(e){msg.textContent=humanErr(e)}};
   const gv=H('div');const draw=()=>{gv.innerHTML='';const p=prov.value;
@@ -4584,7 +4586,7 @@ async function importarPersonalExcel(file){
 const BIT0={titulo:'Bitácora en vivo',pregunta:'¿Qué está haciendo o qué ocurre ahora?',acciones:[
  {t:'Salida de la estación',tx:'La unidad salió desde la estación',k:'hsal',f:''},{t:'Llegada al sitio',tx:'La unidad llegó al lugar del evento',k:'hlle',f:'amarillo'},
  {t:'Reconocimiento de la escena',tx:'El personal realizó el reconocimiento y la evaluación inicial de la escena',k:'',f:'amarillo'},{t:'Inicio del ataque / atención',tx:'El personal inició las labores de ataque y atención del evento',k:'',f:'amarillo'},
- {t:'Situación controlada',tx:'La situación fue controlada',k:'',f:'amarillo'},{t:'Se dejan recomendaciones',tx:'Se dejan recomendaciones',k:'',f:'amarillo'},{t:'Desmovilización hacia el cuartel',tx:'La unidad inició la desmovilización hacia el cuartel',k:'',f:'amarillo'},
+ {t:'Situación controlada',tx:'La situación fue controlada',k:'',f:'verde'},{t:'Se dejan recomendaciones',tx:'Se dejan recomendaciones',k:'',f:'amarillo'},{t:'Desmovilización hacia el cuartel',tx:'La unidad inició la desmovilización hacia el cuartel',k:'',f:'amarillo'},
  {t:'Terminación de la emergencia',tx:'Se dio por terminada la atención en el sitio',k:'hfin',f:'verde'},{t:'Llegada a la estación',tx:'La unidad llegó nuevamente a la estación',k:'hreg',f:''}]};
 const DZ_SEC={
   cel:[['frm','Formulario','formulario campos categorías vehículos pasos puntos'],['txt','Textos y nombres','textos nombres botones títulos rótulos'],['dis','Menú del celular','menú botones orden esconder'],['bit','Bitácora en vivo','bitácora acciones rápidas fase texto']],

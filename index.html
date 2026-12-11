@@ -2737,7 +2737,7 @@ function omitirLlamado(a){
 function faseBotones(id,fase){
   const w=el('div','chips fasebtns');
   [['rojo','🔴 Requiere atención'],['amarillo','🟡 Atendiendo'],['verde','🟢 Atendida']].forEach(([k,t])=>{
-    const b=el('button','btn alt fb f-'+k+(fase===k?' on':''),t);b.type='button';b.disabled=!online||fase===k;
+    const b=el('button','btn alt fb f-'+k+(fase===k?' on':''),t);b.type='button';b.disabled=!online||(fase===k&&k!=='verde');
     b.onclick=async()=>{
       if(k==='verde'&&!confirm('¿Marcar la emergencia como ATENDIDA? Termina la emergencia para todos y los grupos quedan disponibles.'))return;
       b.disabled=true;
@@ -3041,7 +3041,7 @@ setInterval(()=>{if(loggedIn()&&online)repPendPoll()},5*60000);
 setTimeout(()=>{if(loggedIn()&&online)repPendPoll()},7000);
 
 /* ---------- bitácora en vivo: llega a la central mientras se escribe y mueve la fase de la emergencia ---------- */
-const FASE_POR_ENTRADA={'Llegada al sitio':'amarillo','Reconocimiento de la escena':'amarillo','Inicio del ataque / atención':'amarillo','Situación controlada':'amarillo','Desmovilización hacia el cuartel':'amarillo','Terminación de la emergencia':'verde'};
+const FASE_POR_ENTRADA={'Llegada al sitio':'amarillo','Reconocimiento de la escena':'amarillo','Inicio del ataque / atención':'amarillo','Situación controlada':'verde','Desmovilización hacia el cuartel':'amarillo','Terminación de la emergencia':'verde'};
 const BL={tm:null,fase:{},txt:'',cls:''};
 function blEstado(t,cls){BL.txt=t;BL.cls=cls||'';const e=$('bl-st');if(e){const vinc=cls==='warn'&&/vincul/i.test(t);e.hidden=vinc&&BL.vistoV&&Date.now()-BL.vistoV<60000;if(vinc&&!e.hidden)BL.vistoV=Date.now();e.textContent=t;e.className='derived bl-'+(cls||'info');clearTimeout(BL.hideTm);if(cls==='warn'&&/vincul/i.test(t))BL.hideTm=setTimeout(()=>{e.hidden=true},7000)}}
 /* la bitácora se vincula sola a la emergencia en la que el usuario está asignado; si no hay, se elige a mano */
@@ -3075,12 +3075,13 @@ async function blEnviar(){
 }
 async function blFase(txt){
   const q=txt&&QUICK.find(z=>(z[2]||z[0])===txt),f=q&&FASE_POR_ENTRADA[q[0]];if(!f)return;
+  const cierra=f==='verde'&&q[0]==='Terminación de la emergencia',clave=f==='verde'&&!cierra?'verdeA':f;   /* «Situación controlada» = Atendida sin cerrar; «Terminación» = Atendida y cierra */
   if(!online||!loggedIn())return;
   const id=await blEnlazar();if(!id)return;
-  if(BL.fase[id]===f||(BL.fase[id]==='verde'&&f!=='verde'))return;
+  if(BL.fase[id]===clave||BL.fase[id]==='verde'||(BL.fase[id]==='verdeA'&&!cierra))return;
   try{
-    const r=await call('faseSet',{id,fase:f});
-    if(r&&r.ok){BL.fase[id]=f;BL.faseErr='';toast(f==='verde'?'La emergencia pasó a «Atendida» y se cerró en la central.':'La central ve la emergencia como «'+(f==='amarillo'?'Atendiendo':'Requiere atención')+'».');try{pollAlerts();if(VISTA==='emerg')pintarEmerg(true)}catch(e){}}
+    const r=await call('faseSet',{id,fase:f,auto:1,sinCerrar:f==='verde'&&!cierra});
+    if(r&&r.ok){BL.fase[id]=clave;BL.faseErr='';toast(cierra?'La emergencia pasó a «Atendida» y se cerró en la central.':f==='verde'?'La central ve la emergencia como «Atendida» (situación controlada; sigue abierta hasta la terminación).':'La central ve la emergencia como «'+(f==='amarillo'?'Atendiendo':'Requiere atención')+'».');try{pollAlerts();if(VISTA==='emerg')pintarEmerg(true)}catch(e){}}
     else{BL.faseErr='El estado de la emergencia no cambió: '+((r&&r.error)||'error')+' Pida a la central que lo asigne como comandante de incidentes.';blEstado(BL.faseErr,'warn')}
   }catch(e){}
 }
