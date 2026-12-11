@@ -2871,7 +2871,7 @@ pintarAsig=function(){
     c.append(el('p','',(e.num?e.num+' · ':'')+(e.msg||'Emergencia')+(e.lugar?' · '+e.lugar:'')+(x.veh?' · vehículo '+x.veh:'')+(x.mi_rol?' · su función: '+x.mi_rol:'')));
     if(!online)c.append(el('p','derived','Sin internet: la confirmación necesita conexión.'));
     const b=el('button','btn big','Confirmar asignación');b.type='button';b.disabled=!online;
-    b.onclick=async()=>{b.disabled=true;try{const r=await call('despEstado',{id:x.id,estado:'confirmado'});if(!r.ok)throw new Error(r.error||'servidor');toast('Asignación confirmada.');await asigPoll();EMG.sel=x.emerg;show('emerg')}catch(er){toast('No se pudo confirmar: '+humanErr(er),1);b.disabled=false}};
+    b.onclick=async()=>{b.disabled=true;const tx0=b.textContent;b.textContent='Confirmando…';try{const r=await call('despEstado',{id:x.id,estado:'confirmado'});if(!r.ok)throw new Error(r.error||'servidor');x.estado='confirmado';toast('Asignación confirmada.');EMG.sel=x.emerg;show('emerg');asigPoll().catch(()=>{})}catch(er){toast('No se pudo confirmar: '+humanErr(er),1);b.disabled=false;b.textContent=tx0}};   /* la pantalla cambia apenas el servidor responde; la actualización de la lista sigue en segundo plano */
     const rb=el('button','btn alt','Rechazar');rb.type='button';rb.disabled=!online;rb.onclick=()=>rechazarAsig(x,rb);
     const fila=el('div','chips');fila.append(b,rb);c.append(fila);box.append(c);
   });
@@ -2925,7 +2925,7 @@ function emergDetalle(box,e){
   const x=(ASIG.lista||[]).find(z=>z.emerg===e.id);
   if(x){
     const mine=el('div','chips');
-    if(x.estado==='asignado'){const b=el('button','btn','Confirmar asignación');b.type='button';b.disabled=!online;b.onclick=async()=>{b.disabled=true;try{const r=await call('despEstado',{id:x.id,estado:'confirmado'});if(!r.ok)throw new Error(r.error||'servidor');toast('Asignación confirmada.');await asigPoll();pintarEmerg()}catch(er){toast('No se pudo confirmar: '+humanErr(er),1);b.disabled=false}};mine.append(b);const rb=el('button','btn alt','Rechazar');rb.type='button';rb.disabled=!online;rb.onclick=()=>rechazarAsig(x,rb);mine.append(rb)}
+    if(x.estado==='asignado'){const b=el('button','btn','Confirmar asignación');b.type='button';b.disabled=!online;b.onclick=async()=>{b.disabled=true;const tx0=b.textContent;b.textContent='Confirmando…';try{const r=await call('despEstado',{id:x.id,estado:'confirmado'});if(!r.ok)throw new Error(r.error||'servidor');x.estado='confirmado';toast('Asignación confirmada.');pintarEmerg();asigPoll().then(()=>pintarEmerg()).catch(()=>{})}catch(er){toast('No se pudo confirmar: '+humanErr(er),1);b.disabled=false;b.textContent=tx0}};mine.append(b);const rb=el('button','btn alt','Rechazar');rb.type='button';rb.disabled=!online;rb.onclick=()=>rechazarAsig(x,rb);mine.append(rb)}
     else if(debeReportar(x)){const rb=el('button','btn',x.reporte?'Continuar el reporte de esta emergencia':'Hacer el reporte de esta emergencia');rb.type='button';rb.onclick=()=>reporteDeLlamado(x);mine.append(rb)}
     c.append(mine);
   }
@@ -3165,6 +3165,8 @@ function aplicarBitacora(c){
   QUICK.length=0;Object.keys(FASE_POR_ENTRADA).forEach(k=>delete FASE_POR_ENTRADA[k]);
   if(b){b.acciones.forEach(a=>{QUICK.push([a.t,a.k||null,a.tx||a.t]);if(a.f)FASE_POR_ENTRADA[a.t]=a.f})}
   else{QUICK0.forEach(x=>QUICK.push(x.slice()));Object.assign(FASE_POR_ENTRADA,FASE0)}
+  /* estas cuatro acciones SIEMPRE pasan la emergencia a Atendida (aunque la bitácora guardada por el superadministrador diga otra cosa); cuáles cierran lo decide blFase */
+  ['Situación controlada','Terminación de la emergencia','Desmovilización hacia el cuartel','Llegada a la estación'].forEach(n=>{if(QUICK.some(z=>z[0]===n))FASE_POR_ENTRADA[n]='verde'});
   try{const h=document.querySelector('#logsheet .hd h2');if(h)h.textContent=(b&&b.titulo)||'Bitácora en vivo';const l=document.querySelector('#logsheet label small');if(l)l.textContent=(b&&b.pregunta)||'¿Qué está haciendo o qué ocurre ahora?'}catch(e){}
 }
 {const ac0=applyCfg;applyCfg=function(c){ac0.apply(this,arguments);try{aplicarBitacora(c)}catch(e){}}}
