@@ -3489,7 +3489,7 @@ function decorarEmergencias(){
     if(h&&a.num)h.insertAdjacentHTML('beforeend',' <span class="pill info num-badge">'+esc(a.num)+'</span>');
     const bar=document.createElement('div');bar.className='fase-bar';
     ['rojo','amarillo','verde'].forEach(k=>{const b=document.createElement('button');b.type='button';b.className='fase-'+k+(k===f?' on':'');b.textContent=(k==='rojo'?'🔴 ':k==='amarillo'?'🟡 ':'🟢 ')+FASE_TXT[k];b.disabled=!puedeF('llamados');
-      b.onclick=async()=>{if(k===f)return;if(k==='verde'&&!confirm('Marcar como ATENDIDA da por terminada la emergencia: el llamado se cierra y los grupos quedan disponibles. ¿Continuar?'))return;b.disabled=true;try{const r=need(await call('faseSet',{id:a.id,fase:k}));toast(r.cerrada?'Emergencia atendida y cerrada.':'Fase: '+FASE_TXT[k]);pollVivo()}catch(e){toast('No se pudo: '+humanErr(e),1);b.disabled=false}};bar.append(b)});
+      b.onclick=async()=>{if(k===f&&k!=='verde')return;if(k==='verde'&&!confirm('Marcar como ATENDIDA da por terminada la emergencia: el llamado se cierra y los grupos quedan disponibles. ¿Continuar?'))return;b.disabled=true;try{const r=need(await call('faseSet',{id:a.id,fase:k}));toast(r.cerrada?'Emergencia atendida y cerrada.':'Fase: '+FASE_TXT[k]);pollVivo()}catch(e){toast('No se pudo: '+humanErr(e),1);b.disabled=false}};bar.append(b)});
     if(!puedeF('llamados'))bar.querySelectorAll('button').forEach(b=>{b.disabled=true;b.title='Solo lectura'});
     if(h)h.after(bar);
     const gs=gruposDe(a.id);
@@ -4011,7 +4011,7 @@ async function pintarResumen(){
       '<p class="derived">'+(act?'Activa · '+(FASE_ICO[a.fase||'rojo']||'')+' '+esc(FASE_TXT[a.fase||'rojo']||''):'Terminada'+(a.ackcuando?' '+fechaHora(a.ackcuando):''))+' · duración '+minTxt((act?r.ahora:(a.ackcuando||r.ahora))-a.cuando)+' · llamado '+fechaHora(a.cuando)+' por '+esc(a.por)+(a.aud==='empleados'?' · solo empleados':'')+'</p>';
     h+='<div class="dl" id="rs-top">';
     if(act){
-      if(puedeF('llamados')||esMaster())['rojo','amarillo','verde'].forEach(k=>{h+='<button class="btn alt sm fase-'+k+((a.fase||'rojo')===k?' on':'')+'" data-fs="'+k+'" '+((a.fase||'rojo')===k?'disabled':'')+'>'+FASE_ICO[k]+' '+esc(FASE_TXT[k])+'</button>'});
+      if(puedeF('llamados')||esMaster())['rojo','amarillo','verde'].forEach(k=>{h+='<button class="btn alt sm fase-'+k+((a.fase||'rojo')===k?' on':'')+'" data-fs="'+k+'" '+((a.fase||'rojo')===k&&k!=='verde'?'disabled':'')+'>'+FASE_ICO[k]+' '+esc(FASE_TXT[k])+'</button>'});
       h+='<button class="btn alt sm" id="rs-rep">Repetir llamado</button><button class="btn alt sm" id="rs-edi">Agregar o actualizar información</button>'+(puedeF('despacho')?'<button class="btn alt sm" id="rs-des">Despachar</button>':'')+'<button class="btn alt sm" id="rs-cer">Cerrar llamado</button>';
     }
     h+='</div><div id="rs-ed"></div>';

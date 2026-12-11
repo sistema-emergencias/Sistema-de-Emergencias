@@ -3041,7 +3041,7 @@ setInterval(()=>{if(loggedIn()&&online)repPendPoll()},5*60000);
 setTimeout(()=>{if(loggedIn()&&online)repPendPoll()},7000);
 
 /* ---------- bitácora en vivo: llega a la central mientras se escribe y mueve la fase de la emergencia ---------- */
-const FASE_POR_ENTRADA={'Llegada al sitio':'amarillo','Reconocimiento de la escena':'amarillo','Inicio del ataque / atención':'amarillo','Situación controlada':'verde','Desmovilización hacia el cuartel':'amarillo','Terminación de la emergencia':'verde'};
+const FASE_POR_ENTRADA={'Llegada al sitio':'amarillo','Reconocimiento de la escena':'amarillo','Inicio del ataque / atención':'amarillo','Situación controlada':'verde','Desmovilización hacia el cuartel':'verde','Llegada a la estación':'verde','Terminación de la emergencia':'verde'};
 const BL={tm:null,fase:{},txt:'',cls:''};
 function blEstado(t,cls){BL.txt=t;BL.cls=cls||'';const e=$('bl-st');if(e){const vinc=cls==='warn'&&/vincul/i.test(t);e.hidden=vinc&&BL.vistoV&&Date.now()-BL.vistoV<60000;if(vinc&&!e.hidden)BL.vistoV=Date.now();e.textContent=t;e.className='derived bl-'+(cls||'info');clearTimeout(BL.hideTm);if(cls==='warn'&&/vincul/i.test(t))BL.hideTm=setTimeout(()=>{e.hidden=true},7000)}}
 /* la bitácora se vincula sola a la emergencia en la que el usuario está asignado; si no hay, se elige a mano */
@@ -3075,7 +3075,7 @@ async function blEnviar(){
 }
 async function blFase(txt){
   const q=txt&&QUICK.find(z=>(z[2]||z[0])===txt),f=q&&FASE_POR_ENTRADA[q[0]];if(!f)return;
-  const cierra=f==='verde'&&q[0]==='Terminación de la emergencia',clave=f==='verde'&&!cierra?'verdeA':f;   /* «Situación controlada» = Atendida sin cerrar; «Terminación» = Atendida y cierra */
+  const cierra=f==='verde'&&(q[0]==='Terminación de la emergencia'||q[0]==='Desmovilización hacia el cuartel'||q[0]==='Llegada a la estación'),clave=f==='verde'&&!cierra?'verdeA':f;   /* «Situación controlada» = Atendida sin cerrar; «Terminación» = Atendida y cierra */
   if(!online||!loggedIn())return;
   const id=await blEnlazar();if(!id)return;
   if(BL.fase[id]===clave||BL.fase[id]==='verde'||(BL.fase[id]==='verdeA'&&!cierra))return;
