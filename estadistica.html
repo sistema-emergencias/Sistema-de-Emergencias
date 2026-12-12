@@ -1000,6 +1000,8 @@ function motivoCierre(){const m=prompt('¿Por qué se cierra esta emergencia? (o
 async function pollVivo(){
   if(!USER)return;
   try{const r=await call('vivo');if(r&&r.ok){VIVO=r;drawAlertas();checkNuevos(r.nuevos);if(!$('p-vivo').hidden)drawVivo()}}catch(e){}
+  /* el personal para despachar/asignar se trae por adelantado: al abrir «Despachar» ya está listo (antes se esperaba la consulta en ese momento) */
+  if(!ROSTERD&&!window._rpb){window._rpb=1;setTimeout(async()=>{try{if(!ROSTERD)ROSTERD=need(await call('roster'))}catch(e){}finally{window._rpb=0}},1500)}
 }
 const sosList=()=>(VIVO.alertas||[]).filter(a=>a.tipo==='sos');
 const llamList=()=>(VIVO.alertas||[]).filter(a=>a.tipo==='llamado');
@@ -2692,6 +2694,8 @@ function toast(t,mal){const b=$('toasts');if(!b)return;const d=document.createEl
 })();
 function dlg(html,onopen){const d=$('dlg');d.innerHTML=html;if(!d.open)d.showModal();if(onopen)onopen(d);return d}
 function dlgCerrar(){const d=$('dlg');if(d.open)d.close()}
+/* si la ventana se cierra por cualquier medio (✕, Esc, Cerrar), la actualización automática de «Información de la emergencia» se detiene y ya no puede reabrirla */
+{const d=$('dlg');if(d&&!d._cl){d._cl=1;d.addEventListener('close',()=>{if(d.open)return;try{clearInterval(RES.iv);RES.id=null}catch(e){}})   /* si ya se volvió a abrir con otro contenido (el evento llega tarde), no se toca */}}
 /* la ventana solo se cierra con un clic que EMPIEZA y TERMINA fuera del cuadro (no al soltar el ratón tras seleccionar texto) y la tecla Esc primero borra lo escrito en una búsqueda */
 {let md=null;const dd=$('dlg');if(dd){dd.addEventListener('mousedown',e=>{md=e.target});dd.addEventListener('click',e=>{if(e.target===dd&&md===dd)dlgCerrar();md=null});
 dd.addEventListener('cancel',e=>{const a=document.activeElement;if(a&&a.tagName==='INPUT'&&a.value&&dd.contains(a)){e.preventDefault();a.value='';a.dispatchEvent(new Event('input',{bubbles:true}))}})}}
