@@ -548,7 +548,7 @@ async function callBase(a,extra,opt){
 /* Acciones del panel de operaciones: al confirmarse en el servidor, la pantalla se actualiza AL INSTANTE con lo ya sabido y luego se confirma con el servidor
    (una consulta «vivo» que salió antes de la acción se descarta para que no regrese lo borrado). */
 let LASTMUT=0;
-const MUTA=new Set(['alertAck','despAsignar','despEditar','despGrupo','despLiberarSinGrupo','despQuitar','despTerminar','emergEliminar','emergRestaurar','emergRol','emergUnidades','faseSet','grupoDel','grupoDelTodos','grupoPre','grupoSet','grupoUnidad','llamado','llamadoDeRegistro','llamadoEdit','llamadoRepetir']);
+const MUTA=new Set(['alertAck','despAsignar','despAsignarRoles','despEditar','despGrupo','despLiberarSinGrupo','despQuitar','despTerminar','emergEliminar','emergRestaurar','emergRol','emergUnidades','faseSet','grupoDel','grupoDelTodos','grupoPre','grupoSet','grupoUnidad','llamado','llamadoDeRegistro','llamadoEdit','llamadoRepetir']);
 function parcheVivo(a,extra,r){
   try{
     const V=VIVO,id=extra&&extra.id;
@@ -560,6 +560,7 @@ function parcheVivo(a,extra,r){
     else if(a==='faseSet'&&id){
       if(r&&r.cerrada)V.alertas=(V.alertas||[]).filter(x=>x.id!==id);
       else (V.alertas||[]).forEach(x=>{if(x.id===id)x.fase=extra.fase})}
+    else if((a==='despAsignar'||a==='despAsignarRoles'||a==='despEditar')&&r&&r.despacho&&r.despacho.id){const l=V.despachos||(V.despachos=[]),i=l.findIndex(x=>x.id===r.despacho.id);if(i>=0)l[i]=r.despacho;else l.push(r.despacho)}
     else if((a==='llamado'||a==='llamadoRepetir'||a==='llamadoDeRegistro')&&r&&r.alerta&&r.alerta.id&&!(V.alertas||[]).some(x=>x.id===r.alerta.id))V.alertas=[r.alerta].concat(V.alertas||[]);
     drawAlertas();if(!$('p-vivo').hidden)drawVivo();
   }catch(e){}
