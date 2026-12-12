@@ -533,7 +533,7 @@ function waOfrecer(texto,tel){
   const c=document.createElement('button');c.type='button';c.className='btn alt sm';c.textContent='Cerrar';c.onclick=()=>b.remove();b.append(c);
   document.body.append(b);setTimeout(()=>{if(b.isConnected)b.remove()},120000);
 }
-async function call(a,extra,opt){
+async function callBase(a,extra,opt){
   let last;
   for(let i=0;i<3;i++){
     try{
@@ -544,6 +544,30 @@ async function call(a,extra,opt){
     }catch(e){last=e;if(e.message==='sin_url')throw e;await new Promise(r=>setTimeout(r,1200*(i+1)))}
   }
   throw last;
+}
+/* Acciones del panel de operaciones: al confirmarse en el servidor, la pantalla se actualiza AL INSTANTE con lo ya sabido y luego se confirma con el servidor
+   (una consulta «vivo» que salió antes de la acción se descarta para que no regrese lo borrado). */
+let LASTMUT=0;
+const MUTA=new Set(['alertAck','despAsignar','despEditar','despGrupo','despLiberarSinGrupo','despQuitar','despTerminar','emergEliminar','emergRestaurar','emergRol','emergUnidades','faseSet','grupoDel','grupoDelTodos','grupoPre','grupoSet','grupoUnidad','llamado','llamadoDeRegistro','llamadoEdit','llamadoRepetir']);
+function parcheVivo(a,extra,r){
+  try{
+    const V=VIVO,id=extra&&extra.id;
+    if((a==='despQuitar'||a==='despTerminar')&&id)V.despachos=(V.despachos||[]).filter(x=>x.id!==id);
+    else if(a==='grupoDel'&&id)V.grupos=(V.grupos||[]).filter(x=>x.id!==id);
+    else if(a==='grupoDelTodos'){V.grupos=[];V.despachos=(V.despachos||[]).filter(x=>!x.grupo)}
+    else if(a==='alertAck'&&id)V.alertas=(V.alertas||[]).filter(x=>x.id!==id);
+    else if(a==='emergEliminar'&&id)V.alertas=(V.alertas||[]).filter(x=>x.id!==id);
+    else if(a==='faseSet'&&id){
+      if(r&&r.cerrada)V.alertas=(V.alertas||[]).filter(x=>x.id!==id);
+      else (V.alertas||[]).forEach(x=>{if(x.id===id)x.fase=extra.fase})}
+    else if((a==='llamado'||a==='llamadoRepetir'||a==='llamadoDeRegistro')&&r&&r.alerta&&r.alerta.id&&!(V.alertas||[]).some(x=>x.id===r.alerta.id))V.alertas=[r.alerta].concat(V.alertas||[]);
+    drawAlertas();if(!$('p-vivo').hidden)drawVivo();
+  }catch(e){}
+}
+async function call(a,extra,opt){
+  const r=await callBase(a,extra,opt);
+  if(MUTA.has(a)&&r&&r.ok){LASTMUT=Date.now();parcheVivo(a,extra,r);setTimeout(()=>{try{pollVivo()}catch(e){}},30)}
+  return r;
 }
 const need=r=>{if(!r||!r.ok)throw new Error((r&&(r.detalle||r.error))||'sin respuesta');return r};
 function note(t){const m=$('msg');m.textContent=t;m.hidden=!t}
@@ -672,6 +696,16 @@ async function loadAll(){
   rows.sort((a,b)=>(a.fecha+(a.hora||'')).localeCompare(b.fecha+(b.hora||'')));
   ALL=rows;
   $('histbanner').hidden=HISTOK||!esMaster();
+}
+/* Reconstruye la lista de registros con lo que ya está en memoria (sin ir al servidor) y la pinta al instante */
+function reconstruirALL(){
+  try{const rows=HISTROWS.filter(x=>!HM.has(x.id));
+    REGS.forEach(o=>{if(o.cat&&o.fecha&&!o.anulado&&o.estado==='final')rows.push(toRow(o))});
+    rows.sort((a,b)=>(a.fecha+(a.hora||'')).localeCompare(b.fecha+(b.hora||'')));ALL=rows}catch(e){}
+}
+/* Confirma con el servidor en segundo plano: lo que se ve ya cambió y esto solo lo reconcilia */
+function refrescarFondo(){
+  loadAll().then(()=>{try{renderPanel()}catch(e){}}).catch(()=>{});
 }
 /* Carga del histórico (solo administrador): trozos pequeños con reintentos */
 async function cargarHistorico(file,m){
@@ -837,11 +871,10 @@ async function eliminarClaves(keys,despues){
       else need(await call('eliminar',{tmp:t,motivo:mot.trim()}));
       ok++;SELREG.delete(k);if(typeof PSEL!=='undefined')PSEL.delete(k);
     }catch(e){const o=REGS.get(t);fallo.push(((o&&o.num)||t)+': '+humanErr(e))}}
-  try{await loadAll()}catch(e){}
-  try{AT.t=0;await pintarAtendidas(true)}catch(e){}
-  try{await pollPend()}catch(e){}
+  keys.forEach(k=>{if(k[0]==='r')REGS.delete(k.slice(2))});reconstruirALL();
   try{renderPanel()}catch(e){}
   if(typeof despues==='function')despues();
+  refrescarFondo();try{AT.t=0;pintarAtendidas(true)}catch(e){}try{pollPend()}catch(e){}
   if(fallo.length){dlg('<h3>Se eliminaron '+ok+' de '+keys.length+'</h3><p>No se pudieron eliminar:</p><ul>'+fallo.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><div class="dl"><button class="btn" id="ev-ok">Entendido</button></div>',()=>{$('ev-ok').onclick=dlgCerrar})}
   else toast(ok+' elemento(s) eliminado(s).');
 }
@@ -999,7 +1032,7 @@ function avisoNavegador(t,b,tag){try{if('Notification' in window&&Notification.p
 function motivoCierre(){const m=prompt('¿Por qué se cierra esta emergencia? (obligatorio)\nEj.: atendida y terminada, falsa alarma, cancelada por quien llamó…');if(m===null)return null;if(!m.trim()){alert('Debe escribir el motivo del cierre.');return null}return m.trim()}
 async function pollVivo(){
   if(!USER)return;
-  try{const r=await call('vivo');if(r&&r.ok){VIVO=r;drawAlertas();checkNuevos(r.nuevos);if(!$('p-vivo').hidden)drawVivo()}}catch(e){}
+  try{const t0=Date.now();const r=await call('vivo');if(r&&r.ok&&LASTMUT>t0){setTimeout(pollVivo,150);return}if(r&&r.ok){VIVO=r;drawAlertas();checkNuevos(r.nuevos);if(!$('p-vivo').hidden)drawVivo()}}catch(e){}
   /* el personal para despachar/asignar se trae por adelantado: al abrir «Despachar» ya está listo (antes se esperaba la consulta en ese momento) */
   if(!ROSTERD&&!window._rpb){window._rpb=1;setTimeout(async()=>{try{if(!ROSTERD)ROSTERD=need(await call('roster'))}catch(e){}finally{window._rpb=0}},1500)}
 }
@@ -1370,12 +1403,12 @@ async function showDetail(r){
   if($('d-edit'))$('d-edit').onclick=()=>editForm(r);
   if($('d-anul'))$('d-anul').onclick=async()=>{
     const mot=prompt(r.anulado?'Motivo para restaurar el registro:':'Motivo para ANULAR el registro (queda anotado en la línea de tiempo; el registro sale de la estadística y no se borra):');if(!mot)return;
-    try{need(await call('anular',{tmp:r.tmp,motivo:mot,valor:r.anulado?false:true}));await loadAll();renderPanel();const o=REGS.get(r.tmp);if(o)showDetail(toRow(o));$('d-msg').textContent='Hecho y anotado en la línea de tiempo.'}catch(e){$('d-msg').textContent='No se pudo: '+humanErr(e)}
+    try{need(await call('anular',{tmp:r.tmp,motivo:mot,valor:r.anulado?false:true}));{const o0=REGS.get(r.tmp);if(o0){o0.anulado=r.anulado?false:true;reconstruirALL()}}renderPanel();refrescarFondo();const o=REGS.get(r.tmp);if(o)showDetail(toRow(o));$('d-msg').textContent='Hecho y anotado en la línea de tiempo.'}catch(e){$('d-msg').textContent='No se pudo: '+humanErr(e)}
   };
   if($('d-del'))$('d-del').onclick=async()=>{
     const mot=prompt('ELIMINAR el registro '+r.id+'.\nSale de la estadística, la hoja y el consecutivo queda libre si era el último. Queda guardado en «Eliminados» y en la auditoría.\n\nEscriba el motivo para continuar:');if(!mot)return;
     if(!confirm('¿Seguro que desea eliminar '+r.id+'?'))return;
-    try{need(await call('eliminar',{tmp:r.tmp,motivo:mot}));await loadAll();renderPanel();d.hidden=true;note('Registro '+r.id+' eliminado. Quedó anotado en Auditoría → Registros eliminados.');setTimeout(()=>note(''),8000)}catch(e){$('d-msg').textContent='No se pudo: '+humanErr(e)}
+    try{need(await call('eliminar',{tmp:r.tmp,motivo:mot}));REGS.delete(r.tmp);reconstruirALL();renderPanel();d.hidden=true;refrescarFondo();note('Registro '+r.id+' eliminado. Quedó anotado en Auditoría → Registros eliminados.');setTimeout(()=>note(''),8000)}catch(e){$('d-msg').textContent='No se pudo: '+humanErr(e)}
   };
 }
 /* hora en casillas (hora, minutos, AM/PM) también en la central */
@@ -1564,7 +1597,7 @@ function editForm(r){
     const cambios={};KEYS.forEach(k=>{const a=JSON.stringify(base[k]==null?'':base[k]),b=JSON.stringify(nv[k]==null?'':nv[k]);if(a!==b)cambios[k]=nv[k]==null?'':nv[k]});
     if(!Object.keys(cambios).length){err.textContent='No hay cambios.';return}
     sv.disabled=true;
-    try{need(await call('edit',{tmp:r.tmp,cambios,motivo:mot.value.trim(),por:YO}));await loadAll();renderPanel();const o2=REGS.get(r.tmp);if(o2)await showDetail(toRow(o2));const mm=$('d-msg');if(mm)mm.textContent='Corrección guardada y anotada en la línea de tiempo.'}
+    try{need(await call('edit',{tmp:r.tmp,cambios,motivo:mot.value.trim(),por:YO}));{const o0=REGS.get(r.tmp);if(o0){Object.assign(o0,cambios);reconstruirALL()}}renderPanel();refrescarFondo();const o2=REGS.get(r.tmp);if(o2)await showDetail(toRow(o2));const mm=$('d-msg');if(mm)mm.textContent='Corrección guardada y anotada en la línea de tiempo.'}
     catch(e){err.textContent='No se pudo guardar la corrección: '+humanErr(e);sv.disabled=false}
   };
 }
@@ -1974,7 +2007,7 @@ async function admUsr(){
     const td=H('td');
     const e=H('button',{className:'btn alt sm',textContent:'Editar'});e.onclick=()=>{us_.value=u.usuario;nm.value=u.nombre;rol.value=u.rol;act.checked=u.activo;cl.value='';cl.placeholder='Clave nueva (vacío = no cambiar)';form.scrollIntoView({behavior:'smooth'})};
     const rs=H('button',{className:'btn alt sm',textContent:'Restablecer clave'});rs.onclick=()=>resetClave({cedula:u.usuario,nombre:u.nombre},msg);
-    const d=H('button',{className:'btn alt sm',textContent:'Eliminar'});d.onclick=async()=>{if(!confirm('¿Eliminar al usuario '+u.usuario+'?'))return;try{need(await call('userDel',{usuario:u.usuario}));admUsr()}catch(x){alert(humanErr(x))}};
+    const d=H('button',{className:'btn alt sm',textContent:'Eliminar'});d.onclick=async()=>{if(!confirm('¿Eliminar al usuario '+u.usuario+'?'))return;try{need(await call('userDel',{usuario:u.usuario}));try{d.closest('tr').remove()}catch(e){}admUsr()}catch(x){alert(humanErr(x))}};
     td.append(e,' ',rs,' ',d);tr.append(td);t.append(tr)});
   uq.oninput=()=>{const f=uq.value.trim().toLowerCase(),n=f.replace('#','');const porCod=/^#?\d+$/.test(f)&&filas.some(r=>r._cod===n);filas.forEach(r=>r.hidden=!!f&&(porCod?r._cod!==n:!r._txt.includes(f)))};
   setBox(info,form,card(H('div',{className:'tools'},lbl('Buscar',uq)),H('div',{className:'scroll'},t)));
@@ -2974,8 +3007,8 @@ function drawPend(){
       else if(k==='abrir'){x.disabled=false;emergResumen(t);return}
       else if(k==='emel'){x.disabled=false;eliminarEmergenciaUI(t);return}
       else if(k==='delrep'){x.disabled=false;eliminarReporteUI(t);return}
-      else if(k==='comp'){const m=prompt('¿Por qué se completa sin reporte? (queda anotado)','Sin reporte necesario');if(m===null){x.disabled=false;return}need(await call('pendCompletar',{tipo:'llamado',id:t,motivo:m}));toast('Marcado como completado.');pollPend()}
-      else if(k==='del'){if(!confirm('¿Eliminar este borrador? Desaparece también del teléfono de quien lo hizo cuando se conecte.')){x.disabled=false;return}need(await call('pendEliminar',{tmp:t}));toast('Borrador eliminado.');pollPend()}
+      else if(k==='comp'){const m=prompt('¿Por qué se completa sin reporte? (queda anotado)','Sin reporte necesario');if(m===null){x.disabled=false;return}need(await call('pendCompletar',{tipo:'llamado',id:t,motivo:m}));toast('Marcado como completado.');try{PEND.llamSinReporte=(PEND.llamSinReporte||[]).filter(y=>(y.id||y.tmp)!==t);drawPend()}catch(e){}pollPend()}
+      else if(k==='del'){if(!confirm('¿Eliminar este borrador? Desaparece también del teléfono de quien lo hizo cuando se conecte.')){x.disabled=false;return}need(await call('pendEliminar',{tmp:t}));toast('Borrador eliminado.');try{PEND.borradores=PEND.borradores.filter(y=>y.tmp!==t);drawPend()}catch(e){}pollPend()}
     }catch(e){toast('No se pudo: '+humanErr(e),1)}
     x.disabled=false;
   });
@@ -4356,7 +4389,7 @@ async function eliminarReporteUI(tmp){
   const o=REGS.get(tmp),mot=prompt('Motivo para ELIMINAR el reporte '+((o&&o.num)||tmp)+' (queda anotado en Auditoría):','');
   if(!mot||!mot.trim())return;
   if(!confirm('Se elimina el reporte, sus fotos y su carpeta de Drive. ¿Continuar?'))return;
-  try{need(await call('eliminar',{tmp,motivo:mot.trim()}));toast('Reporte eliminado.');try{await loadAll()}catch(e){}pollPend();AT.t=0;pintarAtendidas(true);renderPanel()}
+  try{need(await call('eliminar',{tmp,motivo:mot.trim()}));toast('Reporte eliminado.');REGS.delete(tmp);reconstruirALL();renderPanel();refrescarFondo();pollPend();AT.t=0;pintarAtendidas(true)}
   catch(e){toast('No se pudo eliminar: '+humanErr(e),1)}
 }
 
