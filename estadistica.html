@@ -809,7 +809,7 @@ function renderRecs(){
   }
   const PS=100,pages=Math.max(1,Math.ceil(rows.length/PS));if(page>=pages)page=pages-1;
   const sl=rows.slice(page*PS,page*PS+PS);
-  const SM=esMaster(),kOf=r=>r.virtual&&r.em?'e:'+r.em.id:'r:'+r.tmp,selOk=r=>SM&&!r.eliminado&&((r.src==='app'&&r.tmp&&!r.virtual)||(r.virtual&&r.em&&r.em.id));window.SELREG=window.SELREG||new Set();
+  const SM=esMaster(),kOf=r=>r.virtual&&r.em?'e:'+r.em.id:(r.src==='hist'&&!r.tmp?'h:'+r.id:'r:'+r.tmp),selOk=r=>SM&&!r.eliminado&&((r.src==='app'&&r.tmp&&!r.virtual)||(r.virtual&&r.em&&r.em.id)||(r.src==='hist'&&!r.tmp&&!r.virtual&&r.id));   /* todos los registros, de donde vengan, se pueden marcar */window.SELREG=window.SELREG||new Set();
   const selPag=sl.filter(selOk);
   $('rtab').innerHTML='<tr>'+(SM?'<th style="width:28px"><input type="checkbox" id="selall" title="Seleccionar los de esta página"'+(selPag.length&&selPag.every(r=>SELREG.has(kOf(r)))?' checked':'')+'></th>':'')+[['id','N°'],['fecha','Día'],['cat','Categoría'],['dir','Lugar'],['uni','Unid.','n'],['veh','Vehículo'],['origen','Origen'],['est','Estado'],['cmd','Comandante'],['rep','Reporte']].map(c=>'<th data-rs="'+c[0]+'"'+(c[2]?' class="'+c[2]+'"':'')+' style="cursor:pointer;user-select:none;white-space:nowrap" title="Ordenar por esta columna (otra vez: al revés; otra más: quita el orden)">'+c[1]+(RSORT.k===c[0]&&RSORT.dir?(RSORT.dir>0?' ▲':' ▼'):' ↕')+'</th>').join('')+'<th></th></tr>'+(sl.length?sl.map(r=>{const x=r.em;
     const est=x?(x.estado==='activa'?'<span class="pill on">Activa</span>':'<span class="pill off">Terminada</span>'):'<span class="derived">—</span>';
@@ -864,15 +864,18 @@ async function eliminarClaves(keys,despues){
   if(!keys.length)return;
   const mot=prompt('ELIMINAR '+keys.length+' elemento(s). Quedan guardados en «Eliminados» y en la auditoría.\n\nEscriba el motivo para continuar:');if(!mot||!mot.trim())return;
   if(!confirm('¿Seguro que desea eliminar '+keys.length+' elemento(s)?'))return;
-  let ok=0;const fallo=[];
+  let ok=0;const fallo=[],okKeys=[];
   for(const k of keys){const t=k.slice(2),tp=k[0];
     try{
       if(tp==='b')need(await call('pendEliminar',{tmp:t}));
+      else if(tp==='h'){const hr=(HISTROWS||[]).find(x=>x.id===t);if(!hr)throw new Error('No se encontró el registro.');   /* registro histórico / de carga manual: se guarda en el sistema (conserva su número) y se elimina como cualquier otro */
+        const g=need(await call('histMaterializar',{id:hr.id,row:{cat:hr.cat,tipo:hr.tipo,fecha:hr.fecha,hora:hr.hora,dir:hr.dir,bar:hr.bar,desc:hr.desc,uni:hr.uni,veh:hr.veh,durmin:hr.durmin,area:hr.area,lat:hr.lat,lon:hr.lon,num:hr.num||(/^EM(?:FM|FA)-/.test(String(hr.id))?hr.id:'')}},{ms:60000}));
+        need(await call('eliminar',{tmp:g.tmp,motivo:mot.trim()}))}
       else if(tp==='e')need(await call('emergEliminar',{id:t,motivo:mot.trim(),reportes:false}));
       else need(await call('eliminar',{tmp:t,motivo:mot.trim()}));
-      ok++;SELREG.delete(k);if(typeof PSEL!=='undefined')PSEL.delete(k);
+      ok++;okKeys.push(k);SELREG.delete(k);if(typeof PSEL!=='undefined')PSEL.delete(k);
     }catch(e){const o=REGS.get(t);fallo.push(((o&&o.num)||t)+': '+humanErr(e))}}
-  keys.forEach(k=>{if(k[0]==='r')REGS.delete(k.slice(2))});reconstruirALL();
+  okKeys.forEach(k=>{if(k[0]==='r')REGS.delete(k.slice(2));else if(k[0]==='h')HM.add(k.slice(2))});reconstruirALL();
   try{renderPanel()}catch(e){}
   if(typeof despues==='function')despues();
   refrescarFondo();try{AT.t=0;pintarAtendidas(true)}catch(e){}try{pollPend()}catch(e){}
