@@ -3552,9 +3552,7 @@ function drawGrupos(){
       ((g.pre||[]).filter(id=>nomE(id)).length?'<div class="derived">En cola: '+g.pre.filter(id=>nomE(id)).map(id=>'<span class="pill info">'+esc(nomE(id)||id)+(ed?' <a href="#" data-prx="'+esc(id)+'">✕</a>':'')+'</span>').join(' ')+'</div>':'')+
       (ed?'<div class="tools" style="margin-top:6px"><label>Emergencia<select data-em>'+optE(g.emerg)+'</select></label><label>Líder de equipo<select data-cmd><option value="">— sin asignar —</option>'+miembros.map(p=>'<option value="'+esc(p.u)+'"'+(p.u===g.cmd?' selected':'')+'>'+esc(p.n)+'</option>').join('')+'</select></label><label>Maquinista<select data-maq><option value="">— sin asignar —</option>'+miembros.map(p=>'<option value="'+esc(p.u)+'"'+(p.u===g.maq?' selected':'')+'>'+esc(p.n)+'</option>').join('')+'</select></label><label>Pre-asignar<select data-pre><option value="">preasignar emergencia ('+(g.pre||[]).length+'/5)…</option>'+al.filter(a=>a.id!==g.emerg&&!(g.pre||[]).includes(a.id)).map(a=>'<option value="'+esc(a.id)+'">'+esc(nomE(a.id))+'</option>').join('')+'</select></label></div><div class="dl"><button class="btn alt sm" data-gpers="'+esc(g.id)+'">Personal y vehículos del grupo</button><button class="btn alt sm" data-ren="1">Nombre y color</button><button class="btn alt sm" data-gterm="1">Terminar labores</button><button class="btn alt sm danger" data-dis="1">Disolver grupo</button></div>':'')+'</div>';
   });
-  const sin=ds.filter(x=>!x.grupo||!gs.some(g=>g.id===x.grupo));
-  if(sin.length)h+='<div class="gi" style="border-left-color:#6b7280"><h4>Unidades sin grupo</h4>'+sin.map(x=>'<div class="un"><b>'+esc(x.veh||'—')+'</b> · '+x.pers.map(p=>esc(p.n)).join(' · ')+(ed&&gs.length?' <label class="derived">Pasar a: <select data-mv="'+esc(x.id)+'"><option value="">elegir grupo…</option>'+gs.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.nombre)+'</option>').join('')+'</select></label>':'')+'</div>').join('')+(ed?'<div class="dl"><button class="btn alt sm danger" data-lib="">Disolver: liberar estas unidades</button></div>':'')+'</div>';
-  if(!gs.length&&!sin.length)h='<p class="derived">Todavía no hay grupos. El primer grupo se crea solo al asignar unidades a una emergencia.</p>';
+  if(!gs.length)h='<p class="derived">Todavía no hay grupos. El primer grupo se crea solo al asignar unidades a una emergencia.</p>';
   if(ed)h+='<div class="dl"><button class="btn alt sm" id="gi-nuevo">+ Crear grupo de intervención '+(gs.length+1)+'</button>'+(gs.length?'<button class="btn alt sm danger" id="gi-todos">Disolver todos los grupos</button>':'')+'</div>';
   box.innerHTML=h;
   /* cada grupo se puede retraer (solo resumen y botones) o expandir (todo); se recuerda por grupo */
@@ -3581,7 +3579,7 @@ function drawGrupos(){
   box.querySelectorAll('[data-term]').forEach(b=>b.onclick=()=>terminarUnidad(b.dataset.term));
   box.querySelectorAll('[data-quit]').forEach(b=>b.onclick=()=>quitarUnidad(b.dataset.quit));
   const gtd=$('gi-todos');if(gtd)gtd.onclick=async()=>{if(!confirm('¿Disolver TODOS los grupos de intervención ('+gs.length+')? Todas sus unidades y vehículos quedan disponibles, sin asignaciones.'))return;gtd.disabled=true;try{const r=need(await call('grupoDelTodos',{}));toast('Se disolvieron '+r.n+' grupo(s).');pollVivo()}catch(e){toast('No se pudo: '+humanErr(e),1);gtd.disabled=false}};
-  box.querySelectorAll('[data-lib]').forEach(b=>b.onclick=async()=>{if(!confirm('¿Liberar todas las unidades que están sin grupo? Quedan disponibles, sin asignaciones.'))return;b.disabled=true;try{const r=need(await call('despLiberarSinGrupo',{}));toast('Unidades liberadas: '+r.liberadas+'.');ROSTERD=null;pollVivo()}catch(e){toast('No se pudo: '+humanErr(e),1);b.disabled=false}});
+  box.querySelectorAll('[data-lib]').forEach(b=>b.onclick=async()=>{if(!confirm('¿Liberar las unidades asignadas directamente (sin grupo)? Quedan libres, sin asignaciones.'))return;b.disabled=true;try{const r=need(await call('despLiberarSinGrupo',{}));toast('Unidades liberadas: '+r.liberadas+'.');ROSTERD=null;pollVivo()}catch(e){toast('No se pudo: '+humanErr(e),1);b.disabled=false}});
   box.querySelectorAll('[data-gpers]').forEach(b=>b.onclick=()=>personalGrupoUI(b.dataset.gpers));
   const nu=$('gi-nuevo');if(nu)nu.onclick=()=>personalGrupoUI('',true);
 }
@@ -4065,9 +4063,7 @@ async function pintarResumen(){
         h+='<div class="gi" style="border-left-color:'+esc(g.color)+'"><h4><span class="dot" style="background:'+esc(g.color)+'"></span>'+esc(g.nombre)+'</h4><div class="derived">Líder de equipo: <b>'+esc(g.cmdn||'sin asignar')+'</b>'+(g.maqn?' · Maquinista: <b>'+esc(g.maqn)+'</b>':'')+'</div>'+
           (us.length?us.map(x=>unidadHtml(x,gs,ed,g.id)).join(''):'<div class="derived">Sin unidades.</div>')+(ed?'<div class="dl"><button class="btn alt sm" data-gpers="'+esc(g.id)+'">Personal y vehículos del grupo</button><button class="btn alt sm" data-gren="'+esc(g.id)+'">Nombre y color</button><button class="btn alt sm" data-gterm="'+esc(g.id)+'">Terminar labores</button><button class="btn alt sm danger" data-gdis="'+esc(g.id)+'">Disolver grupo</button></div>':'')+'</div>';
       });
-      const sin=ds.filter(x=>!x.grupo||!gs.some(g=>g.id===x.grupo));
-      if(sin.length)h+='<div class="gi" style="border-left-color:#6b7280"><h4>Unidades sin grupo</h4>'+sin.map(x=>unidadHtml(x,gs,ed,'')).join('')+(ed?'<div class="dl"><button class="btn alt sm danger" data-lib="'+esc(id)+'">Disolver: liberar estas unidades</button></div>':'')+'</div>';
-      if(!gs.length&&!sin.length)h+='<p class="derived">Todavía no hay unidades asignadas. Use «Despachar».</p>';
+      if(!gs.length)h+='<p class="derived">Todavía no hay unidades asignadas. Use «Despachar».</p>';
       if(ed)h+='<div class="dl"><button class="btn alt sm" id="rs-gnew">+ Crear '+esc(nuevoGrupoNom(id).replace(/^G/,'g'))+'</button></div>';
       h+='<h4>Vehículos ('+vehs.length+')</h4><p>'+(vehs.length?vehs.map(v=>'<span class="pill on">'+esc(v)+'</span>').join(' '):'<span class="derived">Ningún vehículo asignado.</span>')+'</p>';
     }else{
@@ -4105,7 +4101,7 @@ function ligarResumen(a,id,ds,gs,act){
   d.querySelectorAll('[data-rol]').forEach(b=>b.onclick=()=>{const k=b.dataset.rol,et=(SCI_LISTA.find(z=>z[0]===k)||[0,k])[1],actual=k==='cmd'?(a.cmdn||''):((a.sci||{})[k]||{}).n||'';clearInterval(RES.iv);asignarRol(id,k,et,actual,()=>emergResumen(id))});
   d.querySelectorAll('[data-mv]').forEach(s=>s.onchange=()=>{if(s.value)moverUnidad(s.dataset.mv,s.value,s.options[s.selectedIndex].text)});
   d.querySelectorAll('[data-term]').forEach(b=>b.onclick=()=>terminarUnidad(b.dataset.term));
-  d.querySelectorAll('[data-lib]').forEach(b=>b.onclick=async()=>{if(!confirm('¿Liberar las unidades sin grupo de esta emergencia? Quedan disponibles, sin asignaciones.'))return;try{const r=need(await call('despLiberarSinGrupo',{emerg:b.dataset.lib}));toast('Unidades liberadas: '+r.liberadas+'.');ROSTERD=null;pollVivo();setTimeout(()=>pintarResumen(),600)}catch(e){toast('No se pudo: '+humanErr(e),1)}});
+  d.querySelectorAll('[data-lib]').forEach(b=>b.onclick=async()=>{if(!confirm('¿Liberar las unidades asignadas directamente a esta emergencia? Quedan libres.'))return;try{const r=need(await call('despLiberarSinGrupo',{emerg:b.dataset.lib}));toast('Unidades liberadas: '+r.liberadas+'.');ROSTERD=null;pollVivo();setTimeout(()=>pintarResumen(),600)}catch(e){toast('No se pudo: '+humanErr(e),1)}});
   d.querySelectorAll('[data-gpers]').forEach(b=>b.onclick=()=>personalGrupoUI(b.dataset.gpers));
   d.querySelectorAll('[data-gterm]').forEach(b=>b.onclick=()=>terminarGrupo(b.dataset.gterm));
   d.querySelectorAll('[data-gdis]').forEach(b=>b.onclick=async()=>{if(!confirm('¿Disolver este grupo? Sus unidades y vehículos quedan disponibles, sin asignaciones.'))return;try{need(await call('grupoDel',{id:b.dataset.gdis}));toast('Grupo disuelto.');pollVivo();if(RES.id)setTimeout(()=>pintarResumen(),600)}catch(e){toast('No se pudo: '+humanErr(e),1)}});
