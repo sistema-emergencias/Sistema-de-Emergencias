@@ -1102,6 +1102,7 @@ function enVivoTab(on){if(on){initMapVivo();drawVivo();pollVivo()}}
 function initMapVivo(){
   if(MV||typeof L==='undefined'){if(typeof L==='undefined')$('map-vivo').innerHTML='<p class="derived" style="padding:12px">No se pudo cargar la librería del mapa.</p>';return}
   MV=L.map('map-vivo').setView([4.5333,-76.0999],13);
+  ['mousedown','wheel','touchstart','dblclick','keydown'].forEach(ev=>MV.getContainer().addEventListener(ev,()=>{MV._user=true},{passive:true}));
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(MV);
   MVL=L.layerGroup().addTo(MV);capasBase(MV);
   new ResizeObserver(()=>MV.invalidateSize()).observe($('map-vivo'));
@@ -1116,7 +1117,7 @@ function drawVivo(){
       L.circle([p.lat,p.lon],{radius:Math.max(p.acc||0,5),color:viejo?'#999':'#2b7fb8',weight:1,fillOpacity:.08}).addTo(MVL);pts.push([p.lat,p.lon])});
     sosList().forEach(a=>{if(okNum(a.lat)){L.circleMarker([a.lat,a.lon],{radius:14,color:'#d62a1c',weight:3,fillOpacity:.25}).bindTooltip('SOS · '+esc(a.por)).addTo(MVL);pts.push([a.lat,a.lon])}});
     llamList().forEach(a=>{if(okNum(a.lat)){L.circleMarker([a.lat,a.lon],{radius:12,color:'#1f9d55',weight:3,fillOpacity:.2}).bindTooltip('Llamado · '+esc(a.msg)).addTo(MVL);pts.push([a.lat,a.lon])}});
-    if(!MV._fitDone){const p2=soloLU(pts);if(p2.length)MV.fitBounds(p2,{maxZoom:15,padding:[30,30]});else MV.setView(LU_C,13);if(pts.length)MV._fitDone=true}}
+    if(!MV._fitDone&&!MV._user){const p2=soloLU(pts);if(p2.length)MV.fitBounds(p2,{maxZoom:15,padding:[30,30]});else if(!MV._home){MV.setView(LU_C,13);MV._home=true}if(pts.length)MV._fitDone=true}   /* el mapa solo se encuadra la primera vez; si la persona lo mueve o hace zoom, no se vuelve a tocar */}
   const t=$('vivo-tab');t.innerHTML='';
   if(!ps.length){t.innerHTML='<tr><td>Ninguna unidad está compartiendo su ubicación ahora. La ubicación empieza sola cuando el bombero abre la aplicación y se corta si pulsa «Detener».</td></tr>';}
   else{
@@ -3040,7 +3041,7 @@ function drawVivo(){
       L.circleMarker([u.ult.lat,u.ult.lon],{radius:6,color:'#777',weight:2,dashArray:'3',fillOpacity:.1}).bindTooltip('<b>'+esc(u.n)+'</b><br>Última ubicación conocida · '+fechaHora(u.ult.t)).addTo(MVL)});
     sosList().forEach(a=>{if(okNum(a.lat)){L.circleMarker([a.lat,a.lon],{radius:14,color:'#d62a1c',weight:3,fillOpacity:.25}).bindTooltip('SOS · '+esc(a.por)).addTo(MVL);pts.push([a.lat,a.lon])}});
     llamList().forEach(a=>{if(okNum(a.lat)){L.circleMarker([a.lat,a.lon],{radius:12,color:'#1f9d55',weight:3,fillOpacity:.2}).bindTooltip('Llamado · '+esc(a.msg)).addTo(MVL);pts.push([a.lat,a.lon])}});
-    if(!MV._fitDone){const p2=soloLU(pts);if(p2.length)MV.fitBounds(p2,{maxZoom:15,padding:[30,30]});else MV.setView(LU_C,13);if(pts.length)MV._fitDone=true}}
+    if(!MV._fitDone&&!MV._user){const p2=soloLU(pts);if(p2.length)MV.fitBounds(p2,{maxZoom:15,padding:[30,30]});else if(!MV._home){MV.setView(LU_C,13);MV._home=true}if(pts.length)MV._fitDone=true}   /* el mapa solo se encuadra la primera vez; si la persona lo mueve o hace zoom, no se vuelve a tocar */}
   const t=$('vivo-tab');if(t)t.innerHTML='';
   drawLlamados();drawUnidades();drawPend();
 }
