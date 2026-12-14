@@ -2556,6 +2556,24 @@ async function admWha(){
   prov.onchange=draw;draw();
   setBoxS('wha',card(H('h3',{},'WhatsApp'),H('ol',{className:'derived'},...['Cree una cuenta en green-api.com (hay un plan gratis para desarrollador) y una instancia.','En el teléfono de la institución abra WhatsApp → Dispositivos vinculados y escanee el código QR de la instancia.','Copie aquí el idInstance y el apiTokenInstance.','Escriba los números (o el grupo) que recibirán los avisos y guarde.'].map(t=>H('li',{},t))),lbl('Servicio',prov),gv,H('div',{className:'dl'},sv,probar)),
     card(H('h3',{},'Notificaciones en el teléfono'),H('p',{className:'derived'},'Cada bombero debe permitir las notificaciones la primera vez que abre la aplicación. Con eso el llamado, el SOS y el chat le suenan aunque tenga la aplicación cerrada (en iPhone, primero «Agregar a pantalla de inicio»).'),H('div',{className:'dl'},push)),card(msg));
+  /* SMS por el celular de la central */
+  {const sm=Object.assign({activo:false,url:'https://api.sms-gate.app/3rdparty/v1/messages',usuario:'',clave:'',extras:[]},c.sms||{});
+   const smsg=H('div',{className:'derived',role:'status'});
+   const act=H('input',{type:'checkbox',checked:!!sm.activo});act.onchange=()=>sm.activo=act.checked;
+   const g=(k,ph,tipo)=>{const i=H('input',{value:sm[k]||'',placeholder:ph||'',type:tipo||'text'});i.oninput=()=>sm[k]=i.value.trim();return i};
+   const ex=H('textarea',{rows:2,value:(sm.extras||[]).join('\n'),placeholder:'Números adicionales (uno por línea), por ejemplo el de la guardia'});ex.oninput=()=>sm.extras=ex.value.split('\n').map(x=>x.trim()).filter(Boolean);
+   const gs=H('button',{className:'btn',textContent:'Guardar SMS'});
+   gs.onclick=async()=>{gs.disabled=true;try{need(await call('cfgSet',{clave:'sms',valor:{activo:!!sm.activo,url:sm.url||'',usuario:sm.usuario||'',clave:sm.clave||'',extras:sm.extras||[]}}));smsg.textContent='Guardado. Pulse «Enviar SMS de prueba» para comprobarlo.'}catch(e){smsg.textContent='No se pudo: '+humanErr(e)}gs.disabled=false};
+   const gp=H('button',{className:'btn alt',textContent:'Enviar SMS de prueba'});
+   gp.onclick=async()=>{smsg.textContent='Enviando…';try{const r=need(await call('smsPrueba',{},{ms:60000}));smsg.textContent=(String(r.estado).indexOf('enviado')===0?'Orden entregada al celular de la central ('+r.destinos+' número(s)). Revise que llegue el mensaje.':'No se envió: '+r.estado)}catch(e){smsg.textContent=humanErr(e)}};
+   const h=document.getElementById('as-wha');
+   if(h)h.append(card(H('h3',{},'Mensajes de texto (SMS) por el celular de la central'),
+    H('ol',{className:'derived'},...['En el celular de la central (Android, con SIM de SMS ilimitados) instale la app «SMS Gateway for Android» (sms-gate.app) y active el modo «Cloud server».','La app muestra un usuario y una contraseña: cópielos aquí.','Active el envío, guarde y pulse «Enviar SMS de prueba». El celular debe estar encendido, con señal y con internet.'].map(t=>H('li',{},t))),
+    H('p',{className:'derived'},'Se envía SMS en los llamados (según el tipo: emergencia a bomberos, solo empleados, institucional), en los SOS (a todo el personal), en sus cierres, a cada persona asignada a una emergencia y a quien tenga reportes pendientes por terminar. Los números salen del personal activo. Los llamados silenciosos no envían SMS. El texto va sin tildes ni emojis para que cada mensaje sea corto.'),
+    H('label',{},'Activar envío de SMS ',act),
+    lbl('Dirección del servicio',g('url','https://api.sms-gate.app/3rdparty/v1/messages')),lbl('Usuario',g('usuario')),lbl('Contraseña',g('clave','','password')),lbl('Números adicionales',ex),
+    H('div',{className:'tools'},gs,gp),smsg))}
+
 }
 async function admSeg(){
   const msg=H('div',{className:'derived',role:'status'});
