@@ -433,6 +433,7 @@ dialog .dlg-x:hover,dialog .dlg-x:focus-visible{outline:2px solid currentColor}
         <div class="card only-master" id="his-card" hidden></div>
         <div class="card" id="carga-card"></div>
         <div class="card only-master" id="fi-card" hidden></div>
+        <div class="card only-master" id="fa-card" hidden></div>
         <div class="note">Los años hasta 2020 se guardaron con otro formato (totales por tipo de incidente y por mes) y se conservan como histórico estadístico. Los años siguientes se calculan con los reportes de la aplicación y con la información que se cargue aquí.</div>
         <div class="tools"><label>Año<select id="sanio"></select></label></div>
         <div class="scroll"><table id="stab"></table></div>
@@ -548,7 +549,7 @@ async function callBase(a,extra,opt){
 /* Acciones del panel de operaciones: al confirmarse en el servidor, la pantalla se actualiza AL INSTANTE con lo ya sabido y luego se confirma con el servidor
    (una consulta «vivo» que salió antes de la acción se descarta para que no regrese lo borrado). */
 let LASTMUT=0;
-const MUTA=new Set(['alertAck','despAsignar','despAsignarRoles','despEditar','despGrupo','despLiberarSinGrupo','despQuitar','despTerminar','emergEliminar','emergRestaurar','emergRol','emergUnidades','faseSet','grupoDel','grupoDelTodos','grupoPre','grupoSet','grupoUnidad','llamado','llamadoDeRegistro','llamadoEdit','llamadoRepetir']);
+const MUTA=new Set(['alertAck','despAsignar','despAsignarRoles','despachoMulti','despEditar','despGrupo','despLiberarSinGrupo','despQuitar','despTerminar','emergEliminar','emergRestaurar','emergRol','emergUnidades','faseSet','grupoDel','grupoDelTodos','grupoPre','grupoSet','grupoUnidad','llamado','llamadoDeRegistro','llamadoEdit','llamadoRepetir']);
 function parcheVivo(a,extra,r){
   try{
     const V=VIVO,id=extra&&extra.id;
@@ -602,6 +603,7 @@ function aplicarCfg(c){
   const a=CFGP.app||{};if(a.org)document.querySelector('.eyebrow').textContent=a.org;
   CATS=GEN.CATS.slice();
   (CFGP.cats||[]).forEach(x=>{if(x&&x.n&&!CATS.includes(x.n)){CATS.push(x.n);TIPO_CAT[x.n]=x.t||'OTROS'}else if(x&&x.n)TIPO_CAT[x.n]=x.t||TIPO_CAT[x.n]||'OTROS'});
+  if(!CATS.includes('FALSA ALARMA')){CATS.push('FALSA ALARMA');TIPO_CAT['FALSA ALARMA']='FALSA ALARMA'}   /* categoría propia, al final para no mover los índices del histórico */
 }
 
 /* ================= PANEL DE ESTADÍSTICA ================= */
@@ -657,6 +659,44 @@ const toRow=o=>{
     borrador:o.estado!=='final',_nombre:o.por,rpt,les:L,lesionados:L||null,tras:tr,trasladado:tr,form:o.form,carpeta:o.carpeta,creado:o.creado,zona:o.zona,
     inc:o.inc||null,na:o.na||null,extra:o.extra||null,completo:!!o.completo,doc:o.doc||'',anulado:!!o.anulado,usuario:o.usuario||'',estado:o.estado,extraTxt:extraTxtDe(o)};
 };
+/* ---------- falsas alarmas: no cuentan en la categoría ni el tipo de emergencia con que se llamó ---------- */
+const FA='FALSA ALARMA';
+const FA_RE=/falsa\s+alarma|falsa\s+la\s+informaci[oó]n|informaci[oó]n\s+(?:era\s+|resultó\s+|resulto\s+)?falsa|falso\s+(?:aviso|llamado|reporte)|aviso\s+falso|llamado\s+falso/gi;
+function textosDe(v,out,d){if(d>4||out.n>6000)return;if(typeof v==='string'){out.t.push(v);out.n+=v.length}else if(Array.isArray(v))v.forEach(x=>textosDe(x,out,d+1));else if(v&&typeof v==='object')Object.keys(v).forEach(k=>{if(k[0]!=='_'||k==='_falsa')textosDe(v[k],out,d+1)})}
+function falsaTexto(r){
+  const o={t:[],n:0};textosDe([r.desc,r.extraTxt,r.rpt,r.extra],o,0);const t=o.t.join(' \n ');
+  let m;FA_RE.lastIndex=0;
+  while((m=FA_RE.exec(t))){
+    const antes=t.slice(Math.max(0,m.index-32),m.index).toLowerCase();
+    if(/\b(no|ni|sin|descart\w*|nunca)\b[^.;\n]{0,24}$/.test(antes))continue;   /* «no fue falsa alarma», «se descartó falsa alarma»… */
+    return t.slice(Math.max(0,m.index-50),m.index+m[0].length+50).replace(/\s+/g,' ').trim()}
+  return '';
+}
+/* Clasifica una fila: si es falsa alarma, queda con cat y tipo «FALSA ALARMA» (conserva los originales para verlos y revertir) */
+function aplicarFalsa(r){
+  if(r.catOrig===undefined){r.catOrig=r.cat;r.tipoOrig=r.tipo}
+  const ex=r.extra&&typeof r.extra==='object'?r.extra:{},m=String(ex._falsa==null?'':ex._falsa).toUpperCase();
+  let why='';
+  if(r.catOrig===FA||r.tipoOrig===FA)why='Ya estaba clasificada como falsa alarma.';
+  else if(m==='SI'||m==='1'||m==='TRUE')why='Marcada como falsa alarma en el reporte.';
+  else if(m==='NO'||m==='0'||m==='FALSE')why='';   /* la persona respondió que NO fue falsa alarma: se respeta */
+  else{const t=falsaTexto(r);if(t)why='El texto del reporte dice: «…'+t+'…»'}
+  r.falsa=!!why;r.falsaWhy=why;
+  if(why){r.cat=FA;r.tipo=FA}else{r.cat=r.catOrig;r.tipo=r.tipoOrig}
+  return r;
+}
+
+/* ---------- revisión de falsas alarmas ---------- */
+function pintarFalsas(){
+  const c=$('fa-card');if(!c)return;const l=(ALL||[]).filter(r=>r.falsa&&!r.anulado);
+  c.hidden=!esMaster();
+  c.innerHTML='<h3>Falsas alarmas</h3><p class="derived expl">Los reportes que se marcaron como falsa alarma (o cuyo texto lo dice) se cuentan en la categoría «FALSA ALARMA» y no en la categoría o tipo con que se llamó. Aquí puede revisar cuáles son.</p><div class="dl"><button class="btn alt sm" type="button" id="fa-ver">Revisar falsas alarmas ('+l.length+')</button></div>';
+  $('fa-ver').onclick=revisarFalsas;
+}
+function revisarFalsas(){
+  const l=(ALL||[]).filter(r=>r.falsa&&!r.anulado).sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
+  dlg('<h3>Falsas alarmas ('+l.length+')</h3><p class="derived">Cada una dejó de contarse en su categoría original. Si alguna no fue falsa alarma, abra el registro y en «Corregir datos» cambie la descripción; si el reporte se hizo en la aplicación, también puede responder «NO» en la pregunta de falsa alarma.</p><div class="scroll"><table><tr><th>N°</th><th>Fecha</th><th>Categoría original</th><th>Por qué</th></tr>'+(l.length?l.map(r=>'<tr><td>'+esc(r.id||'')+'</td><td>'+esc(String(r.fecha||''))+'</td><td>'+esc(r.catOrig||'')+(r.tipoOrig&&r.tipoOrig!==r.catOrig?'<br><span class="derived">'+esc(r.tipoOrig)+'</span>':'')+'</td><td>'+esc(r.falsaWhy||'')+'</td></tr>').join(''):'<tr><td colspan="4">No hay falsas alarmas.</td></tr>')+'</table></div><div class="dl"><button class="btn alt" id="fa-no">Cerrar</button></div>',()=>{$('fa-no').onclick=dlgCerrar});
+}
 function extraTxtDe(o){
   const ex=o.extra||{},defs=((CFGP.form||{}).extras)||[];const out=[];
   defs.forEach(x=>{if(x&&x.id&&ex[x.id]!=null&&String(ex[x.id]).trim()!=='')out.push((x.l||x.id)+': '+ex[x.id]+'.')});
@@ -694,15 +734,15 @@ async function loadAll(){
   HM=new Set(l.hm||HM);   /* filas del histórico / carga manual que ya son registros del sistema */
   const rows=HISTROWS.filter(x=>!HM.has(x.id));
   REGS.forEach(o=>{if(o.cat&&o.fecha&&!o.anulado&&o.estado==='final')rows.push(toRow(o))});
-  rows.sort((a,b)=>(a.fecha+(a.hora||'')).localeCompare(b.fecha+(b.hora||'')));
-  ALL=rows;
+  rows.forEach(aplicarFalsa);rows.sort((a,b)=>(a.fecha+(a.hora||'')).localeCompare(b.fecha+(b.hora||'')));
+  ALL=rows;try{pintarFalsas()}catch(e){}
   $('histbanner').hidden=HISTOK||!esMaster();
 }
 /* Reconstruye la lista de registros con lo que ya está en memoria (sin ir al servidor) y la pinta al instante */
 function reconstruirALL(){
   try{const rows=HISTROWS.filter(x=>!HM.has(x.id));
     REGS.forEach(o=>{if(o.cat&&o.fecha&&!o.anulado&&o.estado==='final')rows.push(toRow(o))});
-    rows.sort((a,b)=>(a.fecha+(a.hora||'')).localeCompare(b.fecha+(b.hora||'')));ALL=rows}catch(e){}
+    rows.forEach(aplicarFalsa);rows.sort((a,b)=>(a.fecha+(a.hora||'')).localeCompare(b.fecha+(b.hora||'')));ALL=rows;try{pintarFalsas()}catch(e){}}catch(e){}
 }
 /* Confirma con el servidor en segundo plano: lo que se ve ya cambió y esto solo lo reconcilia */
 function refrescarFondo(){
@@ -1540,7 +1580,7 @@ function editForm(r){
       case 'time':c=timeSel(h24(val));get=()=>c.getVal();break;
       case 'area':c=document.createElement('textarea');c.value=val;get=()=>c.value.trim();break;
       case 'cat':c=document.createElement('select');CATS.forEach(x=>c.append(new Option(x,x)));if(!CATS.includes(val)&&val)c.append(new Option(val,val));c.value=val;get=()=>c.value;break;
-      case 'sel':case 'selv':{c=document.createElement('select');c.append(new Option('(vacío)',''));(f.o||[]).map(x=>Array.isArray(x)?x:[x,x]).forEach(([a,b])=>c.append(new Option(b,a)));if(val&&![...c.options].some(x=>x.value===val))c.append(new Option(val,val));c.value=val;get=()=>c.value;break}
+      case 'sel':case 'selv':case 'chip1':{c=document.createElement('select');c.append(new Option('(vacío)',''));(f.o||[]).map(x=>Array.isArray(x)?x:[x,x]).forEach(([a,b])=>c.append(new Option(b,a)));if(val&&![...c.options].some(x=>x.value===val))c.append(new Option(val,val));c.value=val;get=()=>c.value;break}
       case 'yn':c=document.createElement('select');['','SI','NO'].forEach(x=>c.append(new Option(x||'(vacío)',x)));c.value=val;get=()=>c.value;break;
       case 'pers':c=document.createElement('input');c.value=(Array.isArray(v)?v:[]).join(', ');get=()=>c.value.split(',').map(s=>s.trim()).filter(Boolean);break;
       case 'pair':{c=document.createElement('input');const a=Array.isArray(v)?v:['',''];c.value=a.join(' | ');c.placeholder='unidades | vehículos';get=()=>{const p=c.value.split('|').map(s=>s.trim());return [p[0]||'',p[1]||'']};break}
@@ -2349,7 +2389,7 @@ async function pcTodo(){
 }
 /* ---------- arranque V1 ---------- */
 function v1Init(){
-  const sel=$('ll-tipo');if(sel)sel.innerHTML='<option value="">Elija el tipo de emergencia…</option>'+CATS.map(c=>'<option>'+esc(c)+'</option>').join('');
+  const sel=$('ll-tipo');if(sel)sel.innerHTML='<option value="">Elija el tipo de emergencia…</option>'+CATS.filter(c=>c!=='FALSA ALARMA').map(c=>'<option>'+esc(c)+'</option>').join('');
   chatUI();bindInformes();
   const pc=$('pc-box');if(pc&&!pc._b){pc._b=1;
     pc.innerHTML='<h3>Copia automática en este computador</h3><p class="derived">Elija una carpeta del computador de la central. Cada reporte nuevo o modificado se guarda solo (Drive y esta carpeta): una subcarpeta por emergencia con el reporte, la constancia y todas las fotos. Funciona en Chrome o Edge con esta página abierta.</p><div class="dl"><button class="btn alt sm" id="pc-pick">Elegir carpeta</button><button class="btn alt sm" id="pc-all">Guardar todas las emergencias ahora</button><span class="derived" id="pc-est"></span></div><div class="derived" id="pc-msg" role="status"></div><h3 style="margin-top:16px">Carpeta para los reportes por mes</h3>          <div class="dl" style="align-items:center;margin-top:6px"><button class="btn alt sm" id="rc-pick">Elegir carpeta de descarga…</button><button class="btn alt sm" id="rc-quit" hidden>Quitar carpeta</button><span class="derived" id="rc-est">Los reportes se descargan en la carpeta normal del navegador.</span></div>          <p class="derived expl" style="margin:4px 0 0">Con una carpeta elegida, el <b>Registro fotográfico</b> y el <b>Registro de Actividades</b> se guardan directamente allí, dentro de una carpeta por mes que el sistema crea y numera sola (1- ENERO 2026, 2- FEBRERO 2026…). Funciona en Chrome o Edge en el computador.</p>';
@@ -2556,6 +2596,24 @@ async function admWha(){
   prov.onchange=draw;draw();
   setBoxS('wha',card(H('h3',{},'WhatsApp'),H('ol',{className:'derived'},...['Cree una cuenta en green-api.com (hay un plan gratis para desarrollador) y una instancia.','En el teléfono de la institución abra WhatsApp → Dispositivos vinculados y escanee el código QR de la instancia.','Copie aquí el idInstance y el apiTokenInstance.','Escriba los números (o el grupo) que recibirán los avisos y guarde.'].map(t=>H('li',{},t))),lbl('Servicio',prov),gv,H('div',{className:'dl'},sv,probar)),
     card(H('h3',{},'Notificaciones en el teléfono'),H('p',{className:'derived'},'Cada bombero debe permitir las notificaciones la primera vez que abre la aplicación. Con eso el llamado, el SOS y el chat le suenan aunque tenga la aplicación cerrada (en iPhone, primero «Agregar a pantalla de inicio»).'),H('div',{className:'dl'},push)),card(msg));
+  /* SMS por el celular de la central */
+  {const sm=Object.assign({activo:false,url:'https://api.sms-gate.app/3rdparty/v1/messages',usuario:'',clave:'',extras:[]},c.sms||{});
+   const smsg=H('div',{className:'derived',role:'status'});
+   const act=H('input',{type:'checkbox',checked:!!sm.activo});act.onchange=()=>sm.activo=act.checked;
+   const g=(k,ph,tipo)=>{const i=H('input',{value:sm[k]||'',placeholder:ph||'',type:tipo||'text'});i.oninput=()=>sm[k]=i.value.trim();return i};
+   const ex=H('textarea',{rows:2,value:(sm.extras||[]).join('\n'),placeholder:'Números adicionales (uno por línea), por ejemplo el de la guardia'});ex.oninput=()=>sm.extras=ex.value.split('\n').map(x=>x.trim()).filter(Boolean);
+   const gs=H('button',{className:'btn',textContent:'Guardar SMS'});
+   gs.onclick=async()=>{gs.disabled=true;try{need(await call('cfgSet',{clave:'sms',valor:{activo:!!sm.activo,url:sm.url||'',usuario:sm.usuario||'',clave:sm.clave||'',extras:sm.extras||[]}}));smsg.textContent='Guardado. Pulse «Enviar SMS de prueba» para comprobarlo.'}catch(e){smsg.textContent='No se pudo: '+humanErr(e)}gs.disabled=false};
+   const gp=H('button',{className:'btn alt',textContent:'Enviar SMS de prueba'});
+   gp.onclick=async()=>{smsg.textContent='Enviando…';try{const r=need(await call('smsPrueba',{},{ms:60000}));smsg.textContent=(String(r.estado).indexOf('enviado')===0?'Orden entregada al celular de la central ('+r.destinos+' número(s)). Revise que llegue el mensaje.':'No se envió: '+r.estado)}catch(e){smsg.textContent=humanErr(e)}};
+   const h=document.getElementById('as-wha');
+   if(h)h.append(card(H('h3',{},'Mensajes de texto (SMS) por el celular de la central'),
+    H('ol',{className:'derived'},...['En el celular de la central (Android, con SIM de SMS ilimitados) instale la app «SMS Gateway for Android» (sms-gate.app) y active el modo «Cloud server».','La app muestra un usuario y una contraseña: cópielos aquí.','Active el envío, guarde y pulse «Enviar SMS de prueba». El celular debe estar encendido, con señal y con internet.'].map(t=>H('li',{},t))),
+    H('p',{className:'derived'},'Se envía SMS en los llamados (según el tipo: emergencia a bomberos, solo empleados, institucional), en los SOS (a todo el personal), en sus cierres, a cada persona asignada a una emergencia y a quien tenga reportes pendientes por terminar. Los números salen del personal activo. Los llamados silenciosos no envían SMS. El texto va sin tildes ni emojis para que cada mensaje sea corto.'),
+    H('label',{},'Activar envío de SMS ',act),
+    lbl('Dirección del servicio',g('url','https://api.sms-gate.app/3rdparty/v1/messages')),lbl('Usuario',g('usuario')),lbl('Contraseña',g('clave','','password')),lbl('Números adicionales',ex),
+    H('div',{className:'tools'},gs,gp),smsg))}
+
 }
 async function admSeg(){
   const msg=H('div',{className:'derived',role:'status'});
@@ -2760,12 +2818,12 @@ async function enviarLlamado(v,out,btn,despues){
 }
 function bindLlamado(){
   const b=$('ll-send');if(!b||b._b)return;b._b=1;
-  const sel=$('ll-tipo');if(sel&&!sel.options.length)sel.innerHTML='<option value="">Elija el tipo de emergencia…</option>'+CATS.map(c=>'<option>'+esc(c)+'</option>').join('');
+  const sel=$('ll-tipo');if(sel&&!sel.options.length)sel.innerHTML='<option value="">Elija el tipo de emergencia…</option>'+CATS.filter(c=>c!=='FALSA ALARMA').map(c=>'<option>'+esc(c)+'</option>').join('');
   b.onclick=async()=>{const ok=await enviarLlamado({tipo:sel.value,lugar:$('ll-lugar').value,co:$('ll-co').value,tel:$('ll-tel').value,quien:($('ll-quien')||{}).value},$('ll-out'),b);if(ok){sel.value='';$('ll-lugar').value='';$('ll-co').value='';$('ll-tel').value=''}};
   const fab=$('fab-ll');if(fab&&!fab._b){fab._b=1;fab.onclick=()=>abrirLlamadoRapido()}
 }
 function abrirLlamadoRapido(){
-  dlg('<h3>Llamado rápido</h3><div class="tools" style="flex-direction:column;align-items:stretch"><label>Tipo de emergencia<select id="d-tipo"><option value="">Elija…</option>'+CATS.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></label><label>Lugar<input id="d-lugar"></label><label>Teléfono de quien reporta<input id="d-tel" inputmode="tel"></label><label>Coordenadas<input id="d-co" placeholder="4.5306, -76.1082"></label></div><div class="derived" id="d-out" role="status"></div><div class="dl"><button class="btn" id="d-ok">Llamar a las unidades</button><button class="btn alt" id="d-no">Cerrar</button></div>',d=>{
+  dlg('<h3>Llamado rápido</h3><div class="tools" style="flex-direction:column;align-items:stretch"><label>Tipo de emergencia<select id="d-tipo"><option value="">Elija…</option>'+CATS.filter(c=>c!=='FALSA ALARMA').map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></label><label>Lugar<input id="d-lugar"></label><label>Teléfono de quien reporta<input id="d-tel" inputmode="tel"></label><label>Coordenadas<input id="d-co" placeholder="4.5306, -76.1082"></label></div><div class="derived" id="d-out" role="status"></div><div class="dl"><button class="btn" id="d-ok">Llamar a las unidades</button><button class="btn alt" id="d-no">Cerrar</button></div>',d=>{
     $('d-no').onclick=dlgCerrar;
     $('d-ok').onclick=async()=>{const ok=await enviarLlamado({tipo:$('d-tipo').value,lugar:$('d-lugar').value,co:$('d-co').value,tel:$('d-tel').value},$('d-out'),$('d-ok'));if(ok)setTimeout(dlgCerrar,900)}});
 }
@@ -2849,67 +2907,7 @@ function editarUbic(a,card){
 /* ---------- despacho: vehículos y personal ---------- */
 let ROSTERD=null;
 async function despachoUI(a){
-  if(!ROSTERD){try{ROSTERD=need(await call('roster'))}catch(e){toast('No se pudo cargar el personal: '+humanErr(e),1);return}}
-  const veh=ROSTERD.veh&&ROSTERD.veh.length?ROSTERD.veh:E.VEH,ds=(VIVO.despachos||[]).filter(x=>x.emerg===a.id);
-  const ocup=new Set((VIVO.despachos||[]).flatMap(x=>x.pers.map(p=>p.u)));
-  dlg('<h3>Despachar · '+esc(a.msg)+'</h3><div id="ds-lst">'+(ds.length?ds.map(x=>'<div class="ntf"><div><b>'+esc(x.veh)+'</b> · '+esc(EST_DESP[x.estado]||x.estado)+' · '+x.pers.length+' persona(s)<br><span class="derived">'+x.pers.map(p=>esc(p.n)+(p.rol?' ('+esc(p.rol)+')':'')).join(', ')+' · confirmaron '+(x.conf||[]).length+'</span></div><button class="btn alt sm" data-q="'+esc(x.id)+'">Quitar</button></div>').join(''):'<p class="derived">Aún no hay vehículos asignados.</p>')+'</div>'+
-    '<label>Vehículo<select id="ds-veh">'+veh.map(v=>'<option>'+esc(v)+'</option>').join('')+'</select></label>'+
-    '<label>Grupo de intervención<select id="ds-grp">'+(()=>{const gs=(VIVO.grupos||[]).filter(g=>g.estado==='activo'&&(g.emerg===a.id||!g.emerg));return (gs.some(g=>g.emerg===a.id)?'':'')+gs.map(g=>'<option value="'+esc(g.id)+'"'+(g.emerg===a.id?' selected':'')+'>'+esc(g.nombre)+(g.emerg===a.id?' (ya atiende esta emergencia)':' (disponible)')+'</option>').join('')+'<option value="_nuevo"'+((VIVO.grupos||[]).filter(g=>g.estado==='activo'&&(g.emerg===a.id||!g.emerg)).length?'':' selected')+'>➕ Crear un grupo de intervención nuevo</option>'})()+'</select></label>'+
-    '<label>Buscar unidad (nombre o código)<input id="ds-bq" type="text" placeholder="Nombre o código…" autocomplete="off"></label><p class="derived" style="margin:6px 0 2px">Personal que va en el vehículo (los ya asignados a una emergencia aparecen marcados):</p><div class="chk" id="ds-per">'+ROSTERD.personal.map(p=>'<label><input type="checkbox" value="'+esc(p.usuario)+'" data-n="'+esc(p.nombre)+'" '+(ocup.has(p.usuario)?'disabled':'')+'>'+(p.codigo?esc(p.codigo)+' · ':'')+esc(p.nombre)+(ocup.has(p.usuario)?' · ocupado':'')+'</label>').join('')+'</div>'+
-    '<div class="tools"><label>Comandante de incidentes<select id="ds-cmd"><option value="">— sin asignar —</option></select></label><label>Maquinista (conductor del vehículo)<select id="ds-maq"><option value="">— sin asignar —</option></select></label></div>'+'<label>Nota (opcional)<input id="ds-nota"></label><div class="derived" id="ds-out" role="status"></div><div class="dl"><button class="btn" id="ds-ok">Asignar</button><button class="btn alt" id="ds-no">Cerrar</button></div>',d=>{
-      $('ds-no').onclick=dlgCerrar;
-      {const sin=z=>String(z||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''),bq=$('ds-bq');if(bq)bq.oninput=()=>{const q=sin(bq.value.trim());d.querySelectorAll('#ds-per label').forEach(l=>{const i=l.querySelector('input');l.hidden=!!q&&!i.checked&&!sin(l.textContent).includes(q)})}}
-      const gsel=$('ds-grp'),vsel=$('ds-veh');
-      /* al elegir un grupo disponible: sus vehículos quedan marcados en la lista y su personal marcado y de primero, en rojo */
-      const vTxt={};[...vsel.options].forEach(o=>vTxt[o.value]=o.textContent);
-      const marcarGrupo=()=>{
-        const gv=gsel?gsel.value:'',gu=gv&&gv!=='_nuevo'?(VIVO.despachos||[]).filter(x=>x.grupo===gv&&x.estado!=='finalizado'&&x.estado!=='cancelado'):[];
-        const delG=new Set(gu.flatMap(x=>x.pers.map(p=>p.u||p.n))),vG=new Set(gu.map(x=>x.veh).filter(Boolean));
-        vG.forEach(v=>{if(![...vsel.options].some(o=>o.value===v)){const o=document.createElement('option');o.value=v;o.textContent=v;vTxt[v]=v;o._extra=1;vsel.insertBefore(o,vsel.options[1]||null)}});
-        [...vsel.options].filter(o=>o._extra&&!vG.has(o.value)).forEach(o=>o.remove());
-        [...vsel.options].forEach(o=>{o.textContent=vG.has(o.value)?'✔ '+o.value+' — asignado a este grupo':vTxt[o.value]});
-        if(gu.length&&vG.size&&!vG.has(vsel.value)){const f=[...vG][0];if([...vsel.options].some(o=>o.value===f))vsel.value=f}
-        const lst=$('ds-per');const labs=[...lst.querySelectorAll('label')];
-        labs.forEach(l=>{const i=l.querySelector('input'),k=i.value||i.dataset.n;
-          if(l._g&&!delG.has(k)&&!delG.has(i.dataset.n)){l._g=0;l.style.color='';l.style.fontWeight='';i.checked=false;if(l._ocup){i.disabled=true;l._ocup=0}const tx=[...l.childNodes].find(n=>n.nodeType===3);if(tx)tx.textContent=tx.textContent.replace(' · del grupo','')+(i.disabled?' · ocupado':'')}
-        });
-        const arriba=[];
-        labs.forEach(l=>{const i=l.querySelector('input');if(delG.has(i.value)||delG.has(i.dataset.n)){l._g=1;if(i.disabled)l._ocup=1;i.disabled=false;i.checked=true;l.style.color='#c0392b';l.style.fontWeight='700';arriba.push(l);
-          const tx=[...l.childNodes].find(n=>n.nodeType===3);if(tx)tx.textContent=tx.textContent.replace(' · ocupado','').replace(' · del grupo','')+' · del grupo'}});
-        arriba.reverse().forEach(l=>lst.prepend(l));
-        d.querySelectorAll('#ds-per input').forEach(i=>i.dispatchEvent(new Event('change')));
-        $('ds-out').textContent=gu.length?'Este grupo ya tiene '+gu.length+' unidad(es) y '+delG.size+' persona(s): están marcados en rojo al inicio de la lista y su vehículo aparece marcado. Pulse «Asignar» para enviar el grupo completo, o desmarque/agregue personas para cambiarlo.':'';
-      };
-      if(gsel)gsel.onchange=marcarGrupo;
-      const roles=()=>{const ps=[...d.querySelectorAll('#ds-per input:checked')],c0=$('ds-cmd').value,m0=$('ds-maq').value;
-        ['ds-cmd','ds-maq'].forEach(id=>{const sel=$(id),v=id==='ds-cmd'?c0:m0;sel.innerHTML='<option value="">— sin asignar —</option>'+ps.map(i=>'<option value="'+esc(i.value)+'"'+(i.value===v?' selected':'')+'>'+esc(i.dataset.n)+'</option>').join('')})};
-      d.querySelectorAll('#ds-per input').forEach(i=>i.addEventListener('change',roles));
-      if(gsel)marcarGrupo();
-      d.querySelectorAll('[data-q]').forEach(b=>b.onclick=async()=>{try{need(await call('despQuitar',{id:b.dataset.q}));toast('Asignación cancelada.');ROSTERD=null;dlgCerrar();pollVivo()}catch(e){$('ds-out').textContent='No se pudo quitar: '+humanErr(e)}});
-      $('ds-ok').onclick=async()=>{
-        const pers=[...d.querySelectorAll('#ds-per input:checked')].map(i=>({u:i.value,n:i.dataset.n}));
-        const gv0=($('ds-grp')||{}).value,gu0=gv0&&gv0!=='_nuevo'?(VIVO.despachos||[]).filter(x=>x.grupo===gv0&&x.estado!=='finalizado'&&x.estado!=='cancelado'):[];
-        const gp0=new Set(gu0.flatMap(x=>x.pers.map(p=>p.u||p.n))),sp0=new Set(pers.map(p=>p.u||p.n));
-        const todoElGrupo=gu0.length>0&&sp0.size===gp0.size&&[...sp0].every(k=>gp0.has(k));
-        if(!pers.length||todoElGrupo){
-          /* un grupo de intervención ya conformado se asigna completo (con su vehículo y su personal): no hace falta marcar a nadie */
-          const gv=($('ds-grp')||{}).value,gu=gv&&gv!=='_nuevo'?(VIVO.despachos||[]).filter(x=>x.grupo===gv&&x.estado!=='finalizado'):[];
-          if(gu.length){const gg=(VIVO.grupos||[]).find(z=>z.id===gv);
-            if(gg&&gg.emerg===a.id){$('ds-out').textContent='Ese grupo ya atiende esta emergencia.';return}
-            $('ds-ok').disabled=true;$('ds-out').textContent='Asignando el grupo…';
-            try{const r=need(await call('grupoSet',{id:gv,emerg:a.id,...($('ds-cmd').value?{cmd:$('ds-cmd').value}:{}),...($('ds-maq').value?{maq:$('ds-maq').value}:{})}));
-              toast('Grupo «'+(gg?gg.nombre:'')+'» asignado a la emergencia con '+gu.length+' unidad(es) y '+gu.reduce((n,x)=>n+x.pers.length,0)+' persona(s).');ROSTERD=null;dlgCerrar();pollVivo();return}
-            catch(e){$('ds-out').textContent='No se asignó: '+humanErr(e);$('ds-ok').disabled=false;return}}
-          $('ds-out').textContent='Marque al menos una persona (o elija un grupo que ya tenga personal).';return}
-        $('ds-ok').disabled=true;$('ds-out').textContent='Asignando…';
-        try{const r=need(await call('despAsignar',{emerg:a.id,veh:$('ds-veh').value,pers,nota:$('ds-nota').value,...grpArg(),cmd:$('ds-cmd').value,maq:$('ds-maq').value}));
-          if(r.rolesError)toast('Asignado, pero no se pudieron fijar los roles: '+r.rolesError,1);toast('Asignado y confirmado por el servidor: '+r.personal+' persona(s) en '+r.despacho.veh+'.'+(r.push&&r.push.enviados?' Avisados '+r.push.enviados+' teléfono(s).':' Sin push: lo verán al abrir la aplicación.'));ROSTERD=null;dlgCerrar();pollVivo()}
-        catch(e){
-          if(/duplicada/i.test(String(e.message))&&confirm(String(e.message).replace(/^Asignación duplicada: /,'')+'\n\n¿Reasignarlos a esta emergencia? Saldrán de la otra.')){
-            try{const r=need(await call('despAsignar',{emerg:a.id,veh:$('ds-veh').value,pers,nota:$('ds-nota').value,...grpArg(),cmd:$('ds-cmd').value,maq:$('ds-maq').value,mover:true}));if(r.rolesError)toast('Asignado, pero no se pudieron fijar los roles: '+r.rolesError,1);toast('Reasignado: '+r.personal+' persona(s) en '+(r.despacho.veh||'sin vehículo')+'.');ROSTERD=null;dlgCerrar();pollVivo();return}catch(e2){e=e2}
-          }
-          $('ds-out').textContent='No se asignó: '+humanErr(e);$('ds-ok').disabled=false}};
-    });
+  return personalGrupoUI(undefined,false,a);   /* Despachar funciona igual que «Personal y recursos» del grupo, con el comandante de incidentes */
 }
 
 /* ---------- unidades, estados de conexión y perfil ---------- */
@@ -3509,7 +3507,7 @@ async function roster(){if(!ROSTERD){try{ROSTERD=need(await call('roster'))}catc
 }}
 async function abrirLlamadoRapido(){
   const ro=await roster();
-  dlg('<h3>Llamado rápido</h3><div class="tools" style="flex-direction:column;align-items:stretch"><label>Tipo de emergencia<select id="d-tipo"><option value="">Elija…</option>'+CATS.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></label><label>Lugar<input id="d-lugar" placeholder="Dirección o referencia"></label><label>Coordenadas (opcional)<input id="d-co" placeholder="4°31\'50&quot;N 76°06\'29&quot;W o 4.5306, -76.1082"></label><label>Teléfono de quien reporta<input id="d-tel" inputmode="tel"></label><label>Observaciones<textarea id="d-obs" rows="2" placeholder="Qué se sabe de la emergencia, riesgos, indicaciones…"></textarea></label>'+
+  dlg('<h3>Llamado rápido</h3><div class="tools" style="flex-direction:column;align-items:stretch"><label>Tipo de emergencia<select id="d-tipo"><option value="">Elija…</option>'+CATS.filter(c=>c!=='FALSA ALARMA').map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></label><label>Lugar<input id="d-lugar" placeholder="Dirección o referencia"></label><label>Coordenadas (opcional)<input id="d-co" placeholder="4°31\'50&quot;N 76°06\'29&quot;W o 4.5306, -76.1082"></label><label>Teléfono de quien reporta<input id="d-tel" inputmode="tel"></label><label>Observaciones<textarea id="d-obs" rows="2" placeholder="Qué se sabe de la emergencia, riesgos, indicaciones…"></textarea></label>'+
     '<label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="d-sil"> Llamado silencioso (no suena en todos: solo avisa a quienes elija)</label><div id="d-para" class="chk" hidden>'+((ro&&ro.personal)||[]).map(p=>'<label><input type="checkbox" value="'+esc(p.usuario)+'"> '+esc(p.grado?p.grado+' ':'')+esc(p.nombre)+'</label>').join('')+'</div></div><div class="derived" id="d-out" role="status"></div><div class="dl"><button class="btn" id="d-ok">Enviar llamado</button><button class="btn alt" id="d-no">Cancelar</button></div>',()=>{
     $('d-no').onclick=dlgCerrar;
     $('d-sil').onchange=()=>{$('d-para').hidden=!$('d-sil').checked};
@@ -3644,7 +3642,7 @@ function audBind(p,selId){
 }
 function bindLlamado(){
   const b=$('ll-send');if(!b||b._b)return;b._b=1;
-  const sel=$('ll-tipo');if(sel&&!sel.options.length)sel.innerHTML='<option value="">Elija el tipo de emergencia…</option>'+CATS.map(c=>'<option>'+esc(c)+'</option>').join('');
+  const sel=$('ll-tipo');if(sel&&!sel.options.length)sel.innerHTML='<option value="">Elija el tipo de emergencia…</option>'+CATS.filter(c=>c!=='FALSA ALARMA').map(c=>'<option>'+esc(c)+'</option>').join('');
   $('ll-extra').innerHTML='<label>Observaciones<textarea id="ll-obs" rows="2" placeholder="Qué se sabe, riesgos, indicaciones…"></textarea></label>'+audHtml('ll');
   $('ll-extra').insertAdjacentElement('afterend',b);   /* el botón queda debajo de las observaciones y de «¿A quién va?» */
   audBind('ll','ll-tipo');
@@ -3673,7 +3671,7 @@ function bindLlamado(){
   finally{if(btn)btn.disabled=false}
 }}
 async function abrirLlamadoRapido(){
-  dlg('<h3>Llamado rápido</h3><div class="tools" style="flex-direction:column;align-items:stretch"><label>Tipo de emergencia<select id="d-tipo"><option value="">Elija…</option>'+CATS.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></label><label>Lugar<input id="d-lugar" placeholder="Dirección o referencia"></label><label>Coordenadas (opcional)<input id="d-co" placeholder="4°31\'50&quot;N 76°06\'29&quot;W o 4.5306, -76.1082"></label><label>Nombre de quien reporta<input id="d-quien" placeholder="Nombre (opcional)"></label><label>Teléfono de quien reporta<input id="d-tel" inputmode="tel"></label><label>Observaciones<textarea id="d-obs" rows="2" placeholder="Qué se sabe, riesgos, indicaciones…"></textarea></label>'+audHtml('d')+'</div><div class="derived" id="d-out" role="status"></div><div class="dl"><button class="btn" id="d-ok">Enviar llamado</button><button class="btn alt" id="d-no">Cancelar</button></div>',()=>{
+  dlg('<h3>Llamado rápido</h3><div class="tools" style="flex-direction:column;align-items:stretch"><label>Tipo de emergencia<select id="d-tipo"><option value="">Elija…</option>'+CATS.filter(c=>c!=='FALSA ALARMA').map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></label><label>Lugar<input id="d-lugar" placeholder="Dirección o referencia"></label><label>Coordenadas (opcional)<input id="d-co" placeholder="4°31\'50&quot;N 76°06\'29&quot;W o 4.5306, -76.1082"></label><label>Nombre de quien reporta<input id="d-quien" placeholder="Nombre (opcional)"></label><label>Teléfono de quien reporta<input id="d-tel" inputmode="tel"></label><label>Observaciones<textarea id="d-obs" rows="2" placeholder="Qué se sabe, riesgos, indicaciones…"></textarea></label>'+audHtml('d')+'</div><div class="derived" id="d-out" role="status"></div><div class="dl"><button class="btn" id="d-ok">Enviar llamado</button><button class="btn alt" id="d-no">Cancelar</button></div>',()=>{
     $('d-no').onclick=dlgCerrar;audBind('d','d-tipo');
     $('d-ok').onclick=async()=>{const a=audLeer('d',$('d-tipo').value);if(a.err){$('d-out').textContent=a.err;return}
       const ok=await enviarLlamado({tipo:$('d-tipo').value,lugar:$('d-lugar').value,co:$('d-co').value,tel:$('d-tel').value,quien:$('d-quien').value,obs:$('d-obs').value,aud:a.aud,clase:a.clase,_ir:true},$('d-out'),$('d-ok'));if(ok)setTimeout(dlgCerrar,700)};
@@ -4421,7 +4419,11 @@ async function corregirDespacho(id){
 
 
 /* ---------- personal de un grupo de intervención: agregar o retirar personas de sus unidades ---------- */
-async function personalGrupoUI(gid,nuevo){
+async function personalGrupoUI(gid,nuevo,A){
+  /* A = emergencia (modo «Despachar»): el mismo cuadro, pero además con el comandante de incidentes y la asignación del grupo a la emergencia */
+  const gsDisp=A?(VIVO.grupos||[]).filter(z=>z.estado==='activo'&&(z.emerg===A.id||!z.emerg)):[];
+  if(A&&gid===undefined){const g0=gsDisp.find(z=>z.emerg===A.id)||gsDisp[0];gid=g0?g0.id:'';nuevo=!g0}
+  if(A&&gid==='_nuevo'){gid='';nuevo=true}
   const g=nuevo?null:(VIVO.grupos||[]).find(z=>z.id===gid);if(!nuevo&&!g){toast('Ese grupo ya no existe.',1);return}
   const us=nuevo?[]:(VIVO.despachos||[]).filter(x=>x.grupo===gid);
   if(!ROSTERD){try{ROSTERD=need(await call('roster'))}catch(e){toast('No se pudo cargar el personal: '+humanErr(e),1);return}}
@@ -4430,6 +4432,7 @@ async function personalGrupoUI(gid,nuevo){
   const usadosV=new Set((VIVO.despachos||[]).filter(z=>z.grupo!==gid&&(z.emerg||z.grupo)).map(z=>z.veh));
   const sin=z=>String(z||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
   const nGrupos=(VIVO.grupos||[]).filter(z=>z.estado==='activo').length;
+  const alerta=A?((VIVO.alertas||[]).find(z=>z.id===A.id)||A):null;
   const bloqueHtml=x=>{
     const ocupOtros=new Set((VIVO.despachos||[]).filter(z=>!x||z.id!==x.id).flatMap(z=>z.pers.map(p=>p.u||p.n)));
     const enR=new Set(ROSTERD.personal.map(p=>p.usuario));
@@ -4439,16 +4442,25 @@ async function personalGrupoUI(gid,nuevo){
       .concat(x?x.pers.filter(m=>!enR.has(m.u)&&!ROSTERD.personal.some(p=>p.nombre===m.n)).map(m=>'<label data-en="1"><input type="checkbox" value="'+esc(m.u||'')+'" data-n="'+esc(m.n)+'" data-oc="0" checked>'+esc(m.n)+'</label>'):[]);
     const vl=[...new Set(vehs.filter(v=>!usadosV.has(v)).concat(x&&x.veh?[x.veh]:[]))];
     const vopt='<option value="">— elija el vehículo —</option>'+vl.map(v=>'<option value="'+esc(v)+'"'+(x&&v===x.veh?' selected':'')+'>'+(x&&v===x.veh?'✔ '+esc(v)+' — asignado a este grupo':esc(v))+'</option>').join('');
-    return '<fieldset class="blq" data-un="'+esc(x?x.id:'')+'" data-v0="'+esc(x?x.veh||'':'')+'"><legend><b>Vehículo y personal</b></legend><div class="tools"><label>Vehículo<select class="b-veh">'+vopt+'</select></label><label>Buscar (nombre o código)<input class="b-q" type="search" autocomplete="off"></label></div><div class="chk b-per">'+filas.join('')+'</div></fieldset>';
+    const pm=x?x.pers.find(p=>p.maq):null,pc=x?x.pers.find(p=>p.mando):null;
+    const gm=!pm&&g&&g.maq&&x&&x.pers.some(p=>p.u===g.maq)?g.maq:'';
+    return '<fieldset class="blq" data-un="'+esc(x?x.id:'')+'" data-v0="'+esc(x?x.veh||'':'')+'" data-maq0="'+esc(pm?pm.u:gm)+'" data-mando0="'+esc(pc?pc.u:'')+'"><legend><b>Vehículo y personal</b></legend><div class="tools"><label>Vehículo<select class="b-veh">'+vopt+'</select></label><label>Buscar (nombre o código)<input class="b-q" type="search" autocomplete="off"></label></div><div class="chk b-per">'+filas.join('')+'</div>'+
+      '<div class="tools"><label>Maquinista de este vehículo<select class="b-maq"></select></label><label>Al mando del vehículo<select class="b-mando"></select></label></div></fieldset>';
   };
-  dlg('<h3>'+(nuevo?'Crear grupo de intervención':'<span class="dot" style="background:'+esc(g.color)+'"></span> Vehículos y personal de «'+esc(g.nombre)+'»')+'</h3>'
+  const optGrupos=A?'<label>Grupo de intervención<select id="pg-grp">'+gsDisp.map(z=>'<option value="'+esc(z.id)+'"'+(z.id===gid?' selected':'')+'>'+esc(z.nombre)+(z.emerg===A.id?' (ya atiende esta emergencia)':' (disponible)')+'</option>').join('')+'<option value="_nuevo"'+(nuevo?' selected':'')+'>➕ Crear un grupo de intervención nuevo</option></select></label>':'';
+  dlg('<h3>'+(A?'Despachar · '+esc(A.msg):nuevo?'Crear grupo de intervención':'<span class="dot" style="background:'+esc(g.color)+'"></span> Vehículos y personal de «'+esc(g.nombre)+'»')+'</h3>'
+    +optGrupos
     +(nuevo?'<label>Nombre del grupo<input id="pg-nom" value="Grupo de intervención '+(nGrupos+1)+'"></label>':'')
-    +'<p class="derived">Elija el vehículo y marque quién va en él. Los marcados aparecen de primeros y en rojo. Quien desmarque sale de la asignación; si una unidad se queda sin personas, se libera. «Guardar» aplica todo a la vez en la central, la emergencia y los teléfonos.</p>'
+    +'<p class="derived">Elija el vehículo y marque quién va en él; después indique el maquinista y quién va al mando de ese vehículo. Los marcados aparecen de primeros y en rojo y la casilla de búsqueda queda lista para buscar otra unidad. Quien desmarque sale de la asignación; si una unidad se queda sin personas, se libera. «'+(A?'Despachar':nuevo?'Crear grupo':'Guardar')+'» aplica todo a la vez en la central, la emergencia y los teléfonos.</p>'
     +'<div id="pg-bl">'+(us.length?us.map(bloqueHtml).join(''):bloqueHtml(null))+'</div>'
-    +'<div class="dl"><button class="btn alt sm" type="button" id="pg-add">➕ Agregar recursos al grupo</button></div>'
-    +'<div class="derived" id="pg-out" role="status"></div><div class="dl"><button class="btn" id="pg-ok">'+(nuevo?'Crear grupo':'Guardar')+'</button><button class="btn alt" id="pg-no">Cancelar</button></div>',()=>{
-    const volver=()=>{if(!nuevo&&RES.id)emergResumen(RES.id);else dlgCerrar()};
+    +'<div class="dl"><button class="btn alt sm" type="button" id="pg-add">➕ Agregar recursos'+(A?' (otro vehículo)':' al grupo')+'</button></div>'
+    +(A?'<label>Comandante de incidentes (uno solo para toda la emergencia)<select id="pg-cmd"></select></label><label>Nota (opcional)<input id="pg-nota"></label>':'')
+    +'<div class="derived" id="pg-out" role="status"></div><div class="dl"><button class="btn" id="pg-ok">'+(A?'Despachar':nuevo?'Crear grupo':'Guardar')+'</button><button class="btn alt" id="pg-no">'+(A?'Cerrar':'Cancelar')+'</button></div>',()=>{
+    const volver=()=>{if(!A&&!nuevo&&RES.id)emergResumen(RES.id);else dlgCerrar()};
     const raiz=document.getElementById('pg-bl');
+    if(A){const gs=$('pg-grp');if(gs)gs.onchange=()=>personalGrupoUI(gs.value,gs.value==='_nuevo',A)}
+    let cmdIni=A?(alerta.cmd||''):'';
+    const llenarSel=(sel,ps,ini)=>{const v=sel.value||ini||'';sel.innerHTML='<option value="">— sin asignar —</option>'+ps.map(i=>'<option value="'+esc(i.value)+'"'+(i.value===v?' selected':'')+'>'+esc(i.dataset.n)+'</option>').join('');if(v&&!ps.some(i=>i.value===v))sel.value=''};
     const marcar=()=>{
       const bl=[...raiz.querySelectorAll('.blq')];
       const poner=new Map();bl.forEach(b=>b.querySelectorAll('.b-per input:checked').forEach(i=>poner.set(i.value||i.dataset.n,b)));
@@ -4460,25 +4472,46 @@ async function personalGrupoUI(gid,nuevo){
           if(!i.checked)i.disabled=i.dataset.oc==='1'||otro;
           l.style.color=i.checked?'#c0392b':'';l.style.fontWeight=i.checked?'700':'';if(i.checked)arriba.push(l)});
         arriba.reverse().forEach(l=>lst.prepend(l));
+        const ch=[...b.querySelectorAll('.b-per input:checked')];
+        const sm=b.querySelector('.b-maq'),sc=b.querySelector('.b-mando');
+        llenarSel(sm,ch,sm.dataset.ini===undefined?b.dataset.maq0:'');sm.dataset.ini='1';
+        llenarSel(sc,ch,sc.dataset.ini===undefined?b.dataset.mando0:'');sc.dataset.ini='1';
       });
+      if(A){const sc=$('pg-cmd'),todos=bl.flatMap(b=>[...b.querySelectorAll('.b-per input:checked')]);
+        const v=sc.dataset.ini===undefined?cmdIni:sc.value;sc.dataset.ini='1';
+        let h='<option value="">— sin asignar —</option>'+todos.map(i=>'<option value="'+esc(i.value)+'"'+(i.value===v?' selected':'')+'>'+esc(i.dataset.n)+'</option>').join('');
+        if(v&&v===cmdIni&&!todos.some(i=>i.value===v))h+='<option value="'+esc(v)+'" selected>'+esc(alerta.cmdn||v)+' (actual)</option>';
+        sc.innerHTML=h}
     };
-    raiz.addEventListener('change',e=>{if(e.target.matches('input[type=checkbox],.b-veh'))marcar()});
+    raiz.addEventListener('change',e=>{
+      const t=e.target;
+      if(t.matches('.b-per input[type=checkbox]')){   /* al elegir una unidad, la búsqueda se limpia y queda lista para buscar otra */
+        const bq=t.closest('.blq').querySelector('.b-q');if(bq&&bq.value){bq.value='';t.closest('.blq').querySelectorAll('.b-per label').forEach(l=>{l.hidden=false});setTimeout(()=>{try{bq.focus()}catch(e){}},0)}}
+      if(t.matches('input[type=checkbox],.b-veh'))marcar()});
     raiz.addEventListener('input',e=>{const q=e.target;if(!q.classList.contains('b-q'))return;const t=sin(q.value.trim());q.closest('.blq').querySelectorAll('.b-per label').forEach(l=>{const i=l.querySelector('input');l.hidden=!!t&&!i.checked&&!sin(l.textContent).includes(t)})});
     $('pg-add').onclick=()=>{const t=document.createElement('div');t.innerHTML=bloqueHtml(null);raiz.append(t.firstChild);marcar()};
     $('pg-no').onclick=volver;marcar();
     $('pg-ok').onclick=async()=>{
       const out=$('pg-out');const bl=[...raiz.querySelectorAll('.blq')];
-      const datos=bl.map(b=>({b,id:b.dataset.un,v0:b.dataset.v0,veh:b.querySelector('.b-veh').value,pers:[...b.querySelectorAll('.b-per input:checked')].map(i=>({u:i.value,n:i.dataset.n}))}));
+      const datos=bl.map(b=>({b,id:b.dataset.un,v0:b.dataset.v0,veh:b.querySelector('.b-veh').value,maq:b.querySelector('.b-maq').value,mando:b.querySelector('.b-mando').value,pers:[...b.querySelectorAll('.b-per input:checked')].map(i=>({u:i.value,n:i.dataset.n}))}));
       for(const d of datos){if(!d.id&&d.pers.length&&!d.veh){out.textContent='Elija el vehículo de cada grupo de personas marcado.';return}if(!d.id&&d.veh&&!d.pers.length){out.textContent='Marque al menos una persona para el vehículo '+d.veh+'.';return}}
       const nuevas=datos.filter(d=>!d.id&&d.veh&&d.pers.length);
-      if(nuevo&&!nuevas.length){out.textContent='Elija al menos un vehículo con su personal para crear el grupo.';return}
-      $('pg-ok').disabled=true;out.textContent='Guardando…';let n=0,gid2=gid;
+      if((nuevo||A)&&!nuevas.length&&!datos.some(d=>d.id&&d.pers.length)){out.textContent='Elija al menos un vehículo con su personal.';return}
+      $('pg-ok').disabled=true;out.textContent=A?'Despachando…':'Guardando…';let n=0,gid2=gid;
       try{
+        if(A){
+          /* un solo envío: grupo + emergencia + todos los vehículos con su personal, maquinista, mando y comandante de incidentes */
+          for(const d of datos.filter(d=>d.id&&!d.pers.length)){need(await call('despQuitar',{id:d.id}))}
+          const unidades=datos.filter(d=>d.veh&&d.pers.length).map(d=>({veh:d.veh,pers:d.pers,maq:d.maq,mando:d.mando}));
+          const r=need(await call('despachoMulti',{emerg:A.id,grupo:nuevo?'_nuevo':gid,nombre:nuevo?(($('pg-nom')||{}).value||'').trim():'',unidades,cmd:$('pg-cmd').value,nota:($('pg-nota')||{}).value||''}));
+          if(r.cmdError)toast('Despachado, pero no se pudo fijar el comandante de incidentes: '+r.cmdError,1);
+          toast('Despachado: '+r.vehiculos+' vehículo(s) y '+r.personas+' persona(s) en un solo grupo.');ROSTERD=null;pollVivo();dlgCerrar();return}
         if(nuevo){const r=need(await call('grupoSet',{id:'',nombre:($('pg-nom').value||'').trim()||('Grupo de intervención '+(nGrupos+1))}));gid2=r.grupo.id}
         for(const d of datos.filter(d=>d.id)){const x=us.find(z=>z.id===d.id);if(!x)continue;
-          const igual=(d.veh||x.veh)===x.veh&&d.pers.length===x.pers.length&&d.pers.every(p=>x.pers.some(m=>(m.u&&m.u===p.u)||m.n===p.n));if(igual)continue;
-          if(!d.pers.length)need(await call('despQuitar',{id:x.id}));else need(await call('despEditar',{id:x.id,veh:d.veh||x.veh,pers:d.pers}));n++}
-        for(const d of nuevas){need(await call('grupoUnidad',{id:gid2,veh:d.veh,pers:d.pers}));n++}
+          const m0=(x.pers.find(p=>p.maq)||{}).u||'',c0=(x.pers.find(p=>p.mando)||{}).u||'';
+          const igual=(d.veh||x.veh)===x.veh&&d.pers.length===x.pers.length&&d.pers.every(p=>x.pers.some(m=>(m.u&&m.u===p.u)||m.n===p.n))&&(d.maq||'')===m0&&(d.mando||'')===c0;if(igual)continue;
+          if(!d.pers.length)need(await call('despQuitar',{id:x.id}));else need(await call('despEditar',{id:x.id,veh:d.veh||x.veh,pers:d.pers,maq:d.maq||'',mando:d.mando||''}));n++}
+        for(const d of nuevas){need(await call('grupoUnidad',{id:gid2,veh:d.veh,pers:d.pers,maq:d.maq||'',mando:d.mando||''}));n++}
         toast(nuevo?'Grupo creado con '+nuevas.length+' vehículo(s).':n?'Grupo actualizado.':'No había cambios.');ROSTERD=null;pollVivo();volver()}
       catch(e){out.textContent='No se pudo: '+humanErr(e);$('pg-ok').disabled=false}};
   });
