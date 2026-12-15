@@ -249,6 +249,7 @@ table th{position:relative}
 .mapa-full{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-height:none!important;z-index:100000!important;border-radius:0!important}
 
 .mini{display:inline-block;height:10px;background:var(--s25)}
+.blq{position:relative}.b-x{position:absolute;top:4px;right:6px;border:0;background:transparent;color:inherit;font-size:18px;line-height:1;cursor:pointer;padding:2px 6px;border-radius:6px}.b-x:hover{background:rgba(192,57,43,.18)}
 dialog .dlg-x{position:sticky;top:0;float:right;z-index:50;margin:-6px -6px 4px 8px;width:36px;height:36px;border-radius:50%;border:1px solid var(--line,#bbb);background:var(--surface,#fff);color:var(--fg,#111);font-size:18px;line-height:1;cursor:pointer;padding:0}
 dialog .dlg-x:hover,dialog .dlg-x:focus-visible{outline:2px solid currentColor}
 </style><link rel="preconnect" href="https://script.google.com">
@@ -4444,7 +4445,7 @@ async function personalGrupoUI(gid,nuevo,A){
     const vopt='<option value="">— elija el vehículo —</option>'+vl.map(v=>'<option value="'+esc(v)+'"'+(x&&v===x.veh?' selected':'')+'>'+(x&&v===x.veh?'✔ '+esc(v)+' — asignado a este grupo':esc(v))+'</option>').join('');
     const pm=x?x.pers.find(p=>p.maq):null,pc=x?x.pers.find(p=>p.mando):null;
     const gm=!pm&&g&&g.maq&&x&&x.pers.some(p=>p.u===g.maq)?g.maq:'';
-    return '<fieldset class="blq" data-un="'+esc(x?x.id:'')+'" data-v0="'+esc(x?x.veh||'':'')+'" data-maq0="'+esc(pm?pm.u:gm)+'" data-mando0="'+esc(pc?pc.u:'')+'"><legend><b>Vehículo y personal</b></legend><div class="tools"><label>Vehículo<select class="b-veh">'+vopt+'</select></label><label>Buscar personal (nombre o código)<input class="b-q" type="search" autocomplete="off" placeholder="Escriba para buscar y marque; quedan aquí abajo"></label></div><div class="chk b-per">'+filas.join('')+'</div>'+
+    return '<fieldset class="blq" data-un="'+esc(x?x.id:'')+'" data-v0="'+esc(x?x.veh||'':'')+'" data-maq0="'+esc(pm?pm.u:gm)+'" data-mando0="'+esc(pc?pc.u:'')+'"><button type="button" class="b-x" title="Quitar este vehículo" aria-label="Quitar este vehículo">✕</button><legend><b>Vehículo y personal</b></legend><div class="tools"><label>Vehículo<select class="b-veh">'+vopt+'</select></label><label>Buscar personal (nombre o código)<input class="b-q" type="search" autocomplete="off" placeholder="Escriba para buscar y marque; quedan aquí abajo"></label></div><div class="chk b-per">'+filas.join('')+'</div>'+
       '<div class="tools"><label>Maquinista de este vehículo<select class="b-maq"></select></label><label>Al mando del vehículo<select class="b-mando"></select></label></div></fieldset>';
   };
   const optGrupos=A?'<label>Grupo de intervención<select id="pg-grp">'+gsDisp.map(z=>'<option value="'+esc(z.id)+'"'+(z.id===gid?' selected':'')+'>'+esc(z.nombre)+(z.emerg===A.id?' (ya atiende esta emergencia)':' (disponible)')+'</option>').join('')+'<option value="_nuevo"'+(nuevo?' selected':'')+'>➕ Crear un grupo de intervención nuevo</option></select></label>':'';
@@ -4461,7 +4462,7 @@ async function personalGrupoUI(gid,nuevo,A){
     if(A){const gs=$('pg-grp');if(gs)gs.onchange=()=>personalGrupoUI(gs.value,gs.value==='_nuevo',A)}
     let cmdIni=A?(alerta.cmd||''):'';
     const llenarSel=(sel,ps,ini)=>{const v=sel.value||ini||'';sel.innerHTML='<option value="">— sin asignar —</option>'+ps.map(i=>'<option value="'+esc(i.value)+'"'+(i.value===v?' selected':'')+'>'+esc(i.dataset.n)+'</option>').join('');if(v&&!ps.some(i=>i.value===v))sel.value=''};
-    const ver=b=>{const q=sin(b.querySelector('.b-q').value.trim());b.querySelectorAll('.b-per label').forEach(l=>{const i=l.querySelector('input');l.hidden=!i.checked&&(!q||!sin(l.textContent).includes(q))});const n=b.querySelectorAll('.b-per input:checked').length;let c=b.querySelector('.b-cnt');if(!c){c=document.createElement('div');c.className='derived b-cnt';b.querySelector('.b-per').before(c)}c.textContent=n?n+' marcado(s) en este vehículo':'Nadie marcado todavía: busque por nombre o código.';const sv=b.querySelector('.b-veh');sv.style.fontWeight=sv.value?'700':'';sv.style.color=sv.value?'#c0392b':''};
+    const ver=b=>{const q=sin(b.querySelector('.b-q').value.trim());b.querySelectorAll('.b-per label').forEach(l=>{const i=l.querySelector('input');l.hidden=!i.checked&&(!q||!sin(l.textContent).includes(q))});const n=b.querySelectorAll('.b-per input:checked').length;let c=b.querySelector('.b-cnt');if(!c){c=document.createElement('div');c.className='derived b-cnt';b.querySelector('.b-per').before(c)}c.textContent=n?n+' marcado(s) en este vehículo':'Nadie marcado todavía: busque por nombre o código.';const sv=b.querySelector('.b-veh');sv.style.fontWeight=sv.value?'700':'';sv.style.background=sv.value?'rgba(43,127,184,.22)':'';sv.style.borderColor=sv.value?'#2b7fb8':'';sv.style.borderWidth=sv.value?'2px':''};
     const marcar=()=>{
       const bl=[...raiz.querySelectorAll('.blq')];
       const poner=new Map();bl.forEach(b=>b.querySelectorAll('.b-per input:checked').forEach(i=>poner.set(i.value||i.dataset.n,b)));
@@ -4490,6 +4491,12 @@ async function personalGrupoUI(gid,nuevo,A){
         const bq=t.closest('.blq').querySelector('.b-q');if(bq&&bq.value){bq.value='';setTimeout(()=>{try{bq.focus()}catch(e){}},0)}}
       if(t.matches('input[type=checkbox],.b-veh'))marcar()});
     raiz.addEventListener('input',e=>{const q=e.target;if(!q.classList.contains('b-q'))return;ver(q.closest('.blq'))});
+    raiz.addEventListener('click',e=>{const x=e.target.closest('.b-x');if(!x)return;
+      const b=x.closest('.blq');
+      if(b.dataset.un){b.querySelectorAll('.b-per input:checked').forEach(i=>{i.checked=false});b.querySelector('.b-veh').value=b.dataset.v0||'';b.hidden=true}   /* una unidad ya asignada se retira al guardar */
+      else b.remove();
+      if(![...raiz.querySelectorAll('.blq')].some(z=>!z.hidden)){const t=document.createElement('div');t.innerHTML=bloqueHtml(null);raiz.append(t.firstChild)}
+      marcar()});
     $('pg-add').onclick=()=>{const t=document.createElement('div');t.innerHTML=bloqueHtml(null);raiz.append(t.firstChild);marcar()};
     $('pg-no').onclick=volver;marcar();
     $('pg-ok').onclick=async()=>{
