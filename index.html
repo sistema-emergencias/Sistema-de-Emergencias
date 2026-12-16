@@ -976,7 +976,7 @@ function onChanged(p){
   if(modoSimple()&&(p==='hsal'||p==='hreg')){if(D.hsal)D.hora=D.hsal;if(D.hreg)D.hfin=D.hreg}
   if(p==='hora'||p==='hfin'){const d=durDeBitacora()??lapse(D.hora,D.hfin);if(d!=null&&d>0&&d<1440&&!(D.na&&D.na.durmin)){D.durmin=d;const i=document.querySelector('[data-p="durmin"] input');if(i)i.value=d;fieldMark('durmin')}}
   if(p==='pers'){D.uni=(D.pers||[]).length;const i=document.querySelector('[data-p="uni"] input');if(i)i.value=D.uni}
-  if(p==='rpt.cmd.n'){const o=Object.assign({grupos:[]},getP(D,'rpt.sci')||{});o.ci=getP(D,'rpt.cmd.n')||'';setP(D,'rpt.sci',o)}
+  if(p==='rpt.cmd.n'){try{if(D.extra)delete D.extra._ciAuto}catch(e){}const o=Object.assign({grupos:[]},getP(D,'rpt.sci')||{});o.ci=getP(D,'rpt.cmd.n')||'';setP(D,'rpt.sci',o)}
   if(p==='rpt.sci'){const ci=(getP(D,'rpt.sci')||{}).ci;if(nonEmpty(ci)&&ci!==getP(D,'rpt.cmd.n')){setP(D,'rpt.cmd.n',ci);const pl=(AJ.plantilla||[]).find(x=>x.n===ci);if(pl&&pl.g)setP(D,'rpt.cmd.g',pl.g);try{autoCargoCmd(ci)}catch(e){}}}
 }
 function setV(p,v,quiet){
@@ -1036,9 +1036,10 @@ function renderField(f){
         box.innerHTML='';const gr={};ordenarPorRango(nombres).filter(n=>!sel.has(n)).filter(n=>!fq||(/^\d+$/.test(fq)?norm(codDe(n)).replace(/^0+(?=\d)/,'')===fq.replace(/^0+(?=\d)/,''):norm(n).includes(fq))).forEach(n=>{const g=gradoDe(n)||'Otros / sin grado';(gr[g]=gr[g]||[]).push(n)});
         const mk=(n,row)=>{const b=chipBtn(n,sel.has(n),()=>{const nuevo=!sel.has(n);nuevo?sel.add(n):sel.delete(n);setV(f.p,ordenarPorRango([...sel]));if(nuevo&&fq){fq='';try{bq.value=''}catch(e){}}pintar();if(nuevo){try{bq.focus({preventScroll:true})}catch(e){}}});b.disabled=dis;if(codDe(n))b.title='Código '+codDe(n);row.append(b)};
         if(sel.size){box.append(el('div','derived','Seleccionados ('+sel.size+')'));const r0=el('div','chips');ordenarPorRango([...sel]).forEach(n=>mk(n,r0));box.append(r0)}
-        Object.keys(gr).sort((a,b)=>rangoIdx(a)-rangoIdx(b)||a.localeCompare(b,'es')).forEach(g=>{
+        if(fq)Object.keys(gr).sort((a,b)=>rangoIdx(a)-rangoIdx(b)||a.localeCompare(b,'es')).forEach(g=>{   /* la lista solo aparece al buscar; los marcados quedan arriba */
           box.append(el('div','derived',g));const row=el('div','chips');
           gr[g].forEach(n=>mk(n,row));box.append(row)});
+        else if(!sel.size)box.append(el('p','derived','Escriba un nombre o código en el buscador para encontrar y marcar al personal.'));
       };
       const bq=inp('search',{placeholder:'Buscar por nombre o por código'});bq.disabled=false;bq.oninput=()=>{fq=norm(bq.value.trim());pintar();if(fq&&!box.querySelector('button'))box.append(el('p','derived','Nadie coincide con «'+bq.value.trim()+'». Puede escribirlo abajo en «Otro nombre».'))};
       ctl.append(bq);pintar();ctl.append(box);
@@ -1567,10 +1568,20 @@ function renderDone(){
   if($('d-edit'))$('d-edit').onclick=()=>abrir(REG.tmp);
 }
 function resetView(){$('done').hidden=true;$('stepbox').hidden=false;$('prog').hidden=false}
+function ciDelUsuario(){
+  try{
+    const nom=String(AJ.nombre||'').trim();if(!nom)return;
+    const pl=(AJ.plantilla||[]).find(z=>z.n===nom),g=(AJ.yo&&AJ.yo.grado)||(pl&&pl.g)||gradoDe(nom)||'';
+    const cur=getP(D,'rpt.cmd')||{};if(nonEmpty(cur.n)&&!(D.extra&&D.extra._ciAuto))return;   /* lo escrito a mano no se pisa */
+    setP(D,'rpt.cmd',Object.assign({},cur,{n:nom,g:g,c:cur.c||'CI'}));
+    const o=Object.assign({grupos:[]},getP(D,'rpt.sci')||{});o.ci=nom;setP(D,'rpt.sci',o);
+    D.extra=D.extra||{};D.extra._ciAuto=1;
+  }catch(e){}
+}
 async function nuevaEmergencia(silent){
   REG=null;FOTOS=[];lsSet('cbv_actual',null);
   D={fecha:isoDate(new Date()),hora:'',na:{},extra:{},rpt:null,pers:[]};
-  const c=lsGet('cbv_cmd',{});if(c.n)setP(D,'rpt.cmd',c);
+  ciDelUsuario();   /* el comandante de incidentes es, por defecto, quien diligencia el reporte (con su grado) */
   if(!nonEmpty(getP(D,'rpt.cmd.c'))||/^comandante de incidentes?$/i.test(String(getP(D,'rpt.cmd.c'))))setP(D,'rpt.cmd.c','CI');   /* el cargo del comandante sale prellenado como CI */
   showBad=false;stepIdx=0;resetView();$('editbanner').hidden=true;msg('');
   if(!silent)show('form');renderStep();window.scrollTo({top:0});
@@ -3106,7 +3117,7 @@ window.addEventListener('online',()=>bitacoraLive(''));
   await rd0.apply(this,arguments);
   try{
     const e=(EMG.lista||[]).find(z=>z.id===x.emerg),nom=(e&&e.cmd)||(x.grupo&&x.grupo.cmd)||'';
-    if(nom&&!nonEmpty(getP(D,'rpt.cmd.n'))){setP(D,'rpt.cmd.n',nom);const pl=(AJ.plantilla||[]).find(z=>z.n===nom);if(pl&&pl.g&&!nonEmpty(getP(D,'rpt.cmd.g')))setP(D,'rpt.cmd.g',pl.g);autosave();renderStep()}
+    if(nom&&(!nonEmpty(getP(D,'rpt.cmd.n'))||((D.extra||{})._ciAuto&&nom!==getP(D,'rpt.cmd.n')))){if(D.extra)delete D.extra._ciAuto;setP(D,'rpt.cmd.n',nom);{const o=Object.assign({grupos:[]},getP(D,'rpt.sci')||{});o.ci=nom;setP(D,'rpt.sci',o)}const pl=(AJ.plantilla||[]).find(z=>z.n===nom);if(pl&&pl.g&&!nonEmpty(getP(D,'rpt.cmd.g')))setP(D,'rpt.cmd.g',pl.g);autosave();renderStep()}
   }catch(er){}
 }}
 
@@ -3207,7 +3218,7 @@ async function vistaPrevia(){
 function atencionDe(x){
   /* devuelve [{veh,pers:[nombres],cmd,maq}] de los vehículos y el personal que la central asignó a esa emergencia */
   const id=x&&x.emerg;if(!id)return [];
-  const mk=(gr,u)=>({veh:u.veh||'',pers:(u.pers||[]).map(p=>p.n||p),cmd:(gr&&gr.cmd)||'',maq:(gr&&gr.maq)||''});
+  const mk=(gr,u)=>({veh:u.veh||'',pers:(u.pers||[]).map(p=>p.n||p),cmd:(gr&&gr.cmd)||'',maq:u.maq||(gr&&gr.maq)||'',mando:u.mando||''});
   const g=x.grupo&&x.grupo.unidades&&x.grupo.unidades.length?x.grupo:null;
   if(g)return g.unidades.map(u=>mk(g,u));
   const mios=(ASIG.lista||[]).filter(z=>z.emerg===id);
@@ -3218,7 +3229,7 @@ function atencionDe(x){
   if(p&&p.atencion)return p.atencion.flatMap(gr=>(gr.unidades||[]).map(u=>mk(gr,u)));
   return [];
 }
-const aCargoDe=u=>(u.cmd&&u.pers.includes(u.cmd))?u.cmd:(u.maq&&u.pers.includes(u.maq))?u.maq:(u.pers[0]||'');
+const aCargoDe=u=>(u.mando&&u.pers.includes(u.mando))?u.mando:(u.cmd&&u.pers.includes(u.cmd))?u.cmd:(u.maq&&u.pers.includes(u.maq))?u.maq:(u.pers[0]||'');
 function autollenarPersonal(x){
   if(!D)return;
   const uni=atencionDe(x);if(!uni.length)return;

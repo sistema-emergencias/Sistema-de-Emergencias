@@ -4431,18 +4431,23 @@ async function personalGrupoUI(gid,nuevo,A){
   clearInterval(RES.iv);
   const vehs=(ROSTERD.veh&&ROSTERD.veh.length?ROSTERD.veh:(typeof E!=='undefined'&&E.VEH)||[]);
   const usadosV=new Set((VIVO.despachos||[]).filter(z=>z.grupo!==gid&&(z.emerg||z.grupo)).map(z=>z.veh));
+  const gNom=z=>{const g=(VIVO.grupos||[]).find(q=>q.id===z.grupo);return g?g.nombre:(z.emerg?'una emergencia':'otro destino')};
+  const vDe=new Map((VIVO.despachos||[]).filter(z=>z.grupo!==gid&&(z.emerg||z.grupo)).map(z=>[z.veh,z]));
+  const AZUL='background:#9cc9ea;color:#0b2a40';   /* relleno azul de lo ya asignado */
   const sin=z=>String(z||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
   const nGrupos=(VIVO.grupos||[]).filter(z=>z.estado==='activo').length;
   const alerta=A?((VIVO.alertas||[]).find(z=>z.id===A.id)||A):null;
   const bloqueHtml=x=>{
     const ocupOtros=new Set((VIVO.despachos||[]).filter(z=>!x||z.id!==x.id).flatMap(z=>z.pers.map(p=>p.u||p.n)));
+    const dePers=new Map();(VIVO.despachos||[]).filter(z=>!x||z.id!==x.id).forEach(z=>z.pers.forEach(p=>{dePers.set(p.u||p.n,z)}));
+    const txtOc=k=>{const z=dePers.get(k);if(!z)return ' · asignado';return z.grupo===gid&&gid?' · asignado en este grupo ('+esc(z.veh||'')+')':' · asignado a '+esc(gNom(z))+(z.veh?' ('+esc(z.veh)+')':'')};
     const enR=new Set(ROSTERD.personal.map(p=>p.usuario));
     const mine=m=>x&&x.pers.some(q=>(q.u&&q.u===m.usuario)||q.n===m.nombre);
     const filas=ROSTERD.personal.map(p=>{const en=mine(p),o=!en&&(ocupOtros.has(p.usuario)||ocupOtros.has(p.nombre));
-      return '<label'+(en?'':' hidden')+' data-en="'+(en?1:0)+'"><input type="checkbox" value="'+esc(p.usuario)+'" data-n="'+esc(p.nombre)+'" data-oc="'+(o?1:0)+'" '+(en?'checked ':'')+(o?'disabled':'')+'>'+(p.codigo?esc(p.codigo)+' · ':'')+esc(p.nombre)+(o?' · ocupado':'')+'</label>'})
+      return '<label'+(en?'':' hidden')+' data-en="'+(en?1:0)+'"><input type="checkbox" value="'+esc(p.usuario)+'" data-n="'+esc(p.nombre)+'" data-oc="'+(o?1:0)+'" '+(en?'checked ':'')+(o?'disabled':'')+'>'+(p.codigo?esc(p.codigo)+' · ':'')+esc(p.nombre)+(o?'<span class="b-sfx" data-oc="1">'+txtOc(ocupOtros.has(p.usuario)?p.usuario:p.nombre)+'</span>':'')+'</label>'})
       .concat(x?x.pers.filter(m=>!enR.has(m.u)&&!ROSTERD.personal.some(p=>p.nombre===m.n)).map(m=>'<label data-en="1"><input type="checkbox" value="'+esc(m.u||'')+'" data-n="'+esc(m.n)+'" data-oc="0" checked>'+esc(m.n)+'</label>'):[]);
     const vl=[...new Set(vehs.filter(v=>!usadosV.has(v)).concat(x&&x.veh?[x.veh]:[]))];
-    const vopt='<option value="">— elija el vehículo —</option>'+vl.map(v=>'<option value="'+esc(v)+'"'+(x&&v===x.veh?' selected':'')+'>'+(x&&v===x.veh?'✔ '+esc(v)+' — asignado a este grupo':esc(v))+'</option>').join('')+[...usadosV].filter(v=>v&&vehs.includes(v)&&!(x&&v===x.veh)).map(v=>'<option value="'+esc(v)+'" disabled data-fijo="1">✔ '+esc(v)+' — ya asignado a otra emergencia o grupo</option>').join('');
+    const vopt='<option value="">— elija el vehículo —</option>'+vl.map(v=>'<option value="'+esc(v)+'"'+(x&&v===x.veh?' selected style="'+AZUL+'"':'')+'>'+(x&&v===x.veh?'✔ '+esc(v)+' — vehículo asignado a este grupo':esc(v))+'</option>').join('')+[...usadosV].filter(v=>v&&vehs.includes(v)&&!(x&&v===x.veh)).map(v=>'<option value="'+esc(v)+'" disabled data-fijo="1" style="'+AZUL+'">✔ '+esc(v)+' — vehículo asignado a '+esc(gNom(vDe.get(v)||{}))+'</option>').join('');
     const pm=x?x.pers.find(p=>p.maq):null,pc=x?x.pers.find(p=>p.mando):null;
     const gm=!pm&&g&&g.maq&&x&&x.pers.some(p=>p.u===g.maq)?g.maq:'';
     return '<fieldset class="blq" data-un="'+esc(x?x.id:'')+'" data-v0="'+esc(x?x.veh||'':'')+'" data-maq0="'+esc(pm?pm.u:gm)+'" data-mando0="'+esc(pc?pc.u:'')+'"><button type="button" class="b-x" title="Quitar este vehículo" aria-label="Quitar este vehículo">✕</button><legend><b>Vehículo y personal</b></legend><div class="tools"><label>Vehículo<select class="b-veh">'+vopt+'</select></label><label>Buscar personal (nombre o código)<input class="b-q" type="search" autocomplete="off" placeholder="Nombre o código…"></label></div><div class="chk b-per">'+filas.join('')+'</div>'+
@@ -4462,19 +4467,19 @@ async function personalGrupoUI(gid,nuevo,A){
     if(A){const gs=$('pg-grp');if(gs)gs.onchange=()=>personalGrupoUI(gs.value,gs.value==='_nuevo',A)}
     let cmdIni=A?(alerta.cmd||''):'';
     const llenarSel=(sel,ps,ini)=>{const v=sel.value||ini||'';sel.innerHTML='<option value="">— sin asignar —</option>'+ps.map(i=>'<option value="'+esc(i.value)+'"'+(i.value===v?' selected':'')+'>'+esc(i.dataset.n)+'</option>').join('');if(v&&!ps.some(i=>i.value===v))sel.value=''};
-    const ver=b=>{const q=sin(b.querySelector('.b-q').value.trim());b.querySelectorAll('.b-per label').forEach(l=>{const i=l.querySelector('input');l.hidden=!i.checked&&!l.dataset.tom&&(!q||!sin(l.textContent).includes(q))});const n=b.querySelectorAll('.b-per input:checked').length;let c=b.querySelector('.b-cnt');if(!c){c=document.createElement('div');c.className='derived b-cnt';b.querySelector('.b-per').before(c)}c.textContent=n?n+' marcado(s) en este vehículo':'Nadie marcado todavía: busque por nombre o código.';const sv=b.querySelector('.b-veh');sv.style.fontWeight=sv.value?'700':'';sv.style.background=sv.value?'rgba(43,127,184,.22)':'';sv.style.borderColor=sv.value?'#2b7fb8':'';sv.style.borderWidth=sv.value?'2px':''};
+    const ver=b=>{const q=sin(b.querySelector('.b-q').value.trim());b.querySelectorAll('.b-per label').forEach(l=>{const i=l.querySelector('input');l.hidden=!i.checked&&(!q||!sin(l.textContent).includes(q))});   /* lo ya asignado solo aparece cuando se busca, con su nota */const n=b.querySelectorAll('.b-per input:checked').length;let c=b.querySelector('.b-cnt');if(!c){c=document.createElement('div');c.className='derived b-cnt';b.querySelector('.b-per').before(c)}c.textContent=n?n+' marcado(s) en este vehículo':'Nadie marcado todavía: busque por nombre o código.';const sv=b.querySelector('.b-veh');sv.style.fontWeight=sv.value?'700':'';sv.style.background=sv.value?'rgba(43,127,184,.22)':'';sv.style.borderColor=sv.value?'#2b7fb8':'';sv.style.borderWidth=sv.value?'2px':''};
     const marcar=()=>{
       const bl=[...raiz.querySelectorAll('.blq')];
       const poner=new Map();bl.forEach(b=>b.querySelectorAll('.b-per input:checked').forEach(i=>poner.set(i.value||i.dataset.n,b)));
       const vSel=new Set(bl.map(b=>b.querySelector('.b-veh').value).filter(Boolean));
       bl.forEach(b=>{
-        b.querySelectorAll('.b-veh option').forEach(o=>{if(!o.value||o.dataset.fijo)return;const mio=b.querySelector('.b-veh').value===o.value,otro=vSel.has(o.value)&&!mio;if(!o.dataset.t)o.dataset.t=o.textContent;o.disabled=otro;o.textContent=otro?'✔ '+o.value+' — ya seleccionado en otro recuadro':o.dataset.t});
+        b.querySelectorAll('.b-veh option').forEach(o=>{if(!o.value||o.dataset.fijo)return;const mio=b.querySelector('.b-veh').value===o.value,otro=vSel.has(o.value)&&!mio;if(!o.dataset.t)o.dataset.t=o.textContent;o.disabled=otro;o.textContent=otro?'✔ '+o.value+' — vehículo asignado (otro recuadro de este despacho)':o.dataset.t;o.style.background=otro?'#9cc9ea':'';o.style.color=otro?'#0b2a40':''});
         const lst=b.querySelector('.b-per'),labs=[...lst.querySelectorAll('label')],arriba=[];
         labs.forEach(l=>{const i=l.querySelector('input'),k=i.value||i.dataset.n,otro=poner.has(k)&&poner.get(k)!==b;
           if(!i.checked)i.disabled=i.dataset.oc==='1'||otro;
           let sf=l.querySelector('.b-sfx');if(!sf){sf=document.createElement('span');sf.className='b-sfx';l.append(sf)}
           const vOtro=otro?(poner.get(k).querySelector('.b-veh').value||'otro recuadro'):'';
-          sf.textContent=otro?' · ya seleccionado en '+vOtro:'';
+          if(otro)sf.textContent=' · ya seleccionado en '+vOtro;else if(!sf.dataset.oc)sf.textContent='';
           l.dataset.tom=(!i.checked&&i.disabled)?'1':'';   /* ya asignado o elegido en otro recuadro: se ve marcado para no asignarlo dos veces */
           const azul=i.checked||l.dataset.tom;   /* marcado aquí o ya tomado en otro lado: mismo azul */
           l.style.background=azul?'rgba(43,127,184,.22)':'';l.style.borderRadius=azul?'4px':'';

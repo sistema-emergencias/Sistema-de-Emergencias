@@ -366,8 +366,11 @@
     { const gf = cm.g || gradosDe[cm.n] || ''; if (cm.n) { s = pn(s, 'AI3', [gf, cm.n].filter(Boolean).join(' ')); ajusta(['AI3'], 'center', 'bottom'); } }
     s = crecer(s, [4], Math.max(lineasDe(cm.n || 'N/A', anchoRango(s, 'AD', 'AF')), lineasDe(cm.g || gradosDe[cm.n] || 'N/A', anchoCol(s, 33)), lineasDe(cm.c || 'N/A', anchoCol(s, 34))) * LH + 4);
     // 11. unidades que intervinieron (12 nombres, dos columnas)
-    if (!(r.pers || []).length) s = put(s, 'AD7', 'N/A');
-    const pers = (r.pers || []).slice(0, 12);
+    /* el comandante del incidente figura solo como comandante: no se repite como personal operativo */
+    const ciX = (rp.sci && rp.sci.ci) || cm.n || '';
+    const persOp = (r.pers || []).filter(x => !ciX || !mismo(typeof x === 'string' ? x : (x && x.n) || '', ciX));
+    if (!persOp.length) s = put(s, 'AD7', 'N/A');
+    const pers = persOp.slice(0, 12);
     pers.forEach((nom, i) => { const row = 7 + (i >> 1); let [g, n2] = splitGrado(nom); if (!g) g = gradosDe[nom] || ''; if (i % 2 === 0) { s = put(s, 'AD' + row, n2); s = put(s, 'AG' + row, g); ajusta(['AD' + row, 'AG' + row], 'center', 'center'); } else { s = put(s, 'AH' + row, n2); s = put(s, 'AK' + row, g); ajusta(['AH' + row, 'AK' + row], 'center', 'center'); } });
     for (let row = 7; row <= 12; row++) { const a = pers[(row - 7) * 2], b = pers[(row - 7) * 2 + 1]; const [ga, na2] = a ? splitGrado(a) : ['', '']; const [gb, nb2] = b ? splitGrado(b) : ['', '']; s = crecer(s, [row], Math.max(lineasDe(na2, anchoRango(s, 'AD', 'AF')), lineasDe(ga || gradosDe[a] || '', anchoCol(s, 33)), lineasDe(nb2, anchoRango(s, 'AH', 'AJ')), lineasDe(gb || gradosDe[b] || '', anchoCol(s, 37))) * LH + 3); }
     // 12. observaciones
@@ -596,7 +599,8 @@
     const chk = (c, t) => `<span class="ck">${c ? '☒' : '☐'} ${E(t)}</span>`;
     const insV = k => { const a = ins[k] || []; return (a[0] || a[0] === 0 ? a[0] : '') + ' unid. / ' + (a[1] || a[1] === 0 ? a[1] : '') + ' veh.'; };
     const vehs = String(r.veh || '').split(/[,/;]+/).map(x => x.trim()).filter(Boolean);
-    const pers = (r.pers || []).slice(0, 24);
+    const ciP = (rp.sci && rp.sci.ci) || (rp.cmd && rp.cmd.n) || '';
+    const pers = (r.pers || []).filter(x => !ciP || !mismo(typeof x === 'string' ? x : (x && x.n) || '', ciP)).slice(0, 24);   /* el comandante no se repite como personal operativo */
     const lat = gmsLat(r.lat), lon = gmsLon(r.lon);
     const acc = accCompleta(r, rp);
     const fotos = ordenFotosReporte(r, o.fotos || r.fotos || []);
