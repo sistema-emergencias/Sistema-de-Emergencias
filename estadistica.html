@@ -2684,11 +2684,11 @@ async function admWha(){
     H('label',{},'Activar envío de SMS ',act),
     lbl('Dirección del servicio',g('url','https://api.sms-gate.app/3rdparty/v1/messages')),lbl('Usuario',g('usuario')),lbl('Contraseña',g('clave','','password')),lbl('Números adicionales',ex),
     H('h4',{},'Recordatorios de reportes pendientes (SMS, notificación y correo)'),
-    H('p',{className:'derived'},'Cuántas veces se avisa al comandante de incidentes dentro de cada plazo (0 = no avisar en ese plazo). Los avisos se reparten por igual dentro del plazo; el último cae al final. El plazo para el reporte es de 48 horas desde el cierre de la emergencia.'),
-    H('div',{className:'tools'},lbl('Primeras 24 horas tras el cierre: veces',nm('a',0,6)),lbl('De las 24 a las 48 horas: veces',nm('b',0,6)),lbl('Después de las 48 horas (vencido): veces por día, entre 8 a. m. y 8 p. m.',nm('c',0,6)),lbl('Días máximos de recordatorio tras el cierre',nm('dias',1,14))),
+    H('p',{className:'derived'},'Cuántas veces se avisa al comandante de incidentes dentro de cada plazo (0 = no avisar en ese plazo). Pasadas las 48 horas el aviso se repite cada día, sin parar, hasta que se haga el reporte. Los avisos se reparten por igual dentro del plazo; el último cae al final. El plazo para el reporte es de 48 horas desde el cierre de la emergencia.'),
+    H('div',{className:'tools'},lbl('Primeras 24 horas tras el cierre: veces',nm('a',0,6)),lbl('De las 24 a las 48 horas: veces',nm('b',0,6)),lbl('Después de las 48 horas (vencido): veces por día, entre 8 a. m. y 8 p. m.',nm('c',0,6))),
     H('p',{className:'derived'},'Reportes borradores (empezados y sin terminar):'),
     H('div',{className:'tools'},lbl('Horas sin tocar el borrador antes del primer aviso',nm('bHoras',1,48)),lbl('Horas entre un aviso y el siguiente',nm('bCada',1,48))),
-    H('p',{className:'derived'},'SOS: al recibirse un SOS se envía SMS a todo el personal con teléfono, a los números adicionales y al teléfono de la guardia.'),
+    H('p',{className:'derived'},'SOS: el SMS del SOS (y el de su cierre) va solo al teléfono de la guardia (el de «Guardia y SOS»). El SOS sigue avisando por la app y los demás medios como siempre. Los recordatorios de reportes pendientes se repiten sin límite de días hasta que se haga el reporte.'),
     H('div',{className:'tools'},gs,gp),smsg))}
 
 }
