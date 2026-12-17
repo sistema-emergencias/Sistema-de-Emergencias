@@ -2135,7 +2135,7 @@ async function admApp(){
   let wa=c.whatsapp?(Array.isArray(c.whatsapp)?c.whatsapp.slice():[c.whatsapp]):[];wa=wa.map(x=>({phone:x.phone||'',apikey:x.apikey||''}));
   const msg=H('div',{className:'derived',role:'status'});
   const inp=(v,p,ex)=>H('input',Object.assign({value:v==null?'':v,placeholder:p||''},ex||{}));
-  const t=inp(a.titulo),o=inp(a.org),gt=inp(a.guardiaTel,'3117694047',{inputMode:'tel'}),gp=inp(a.gpsSeg,'',{type:'number',min:10,max:120}),sgp=inp(a.sosGpsSeg,'',{type:'number',min:3,max:60}),rh=inp(a.recordHoras,'',{type:'number',min:1,max:48}),
+  const t=inp(a.titulo),o=inp(a.org),gt=inp(a.guardiaTel,'3117694047',{inputMode:'tel'}),gp=inp(a.gpsSeg,'',{type:'number',min:10,max:120}),sgp=inp(a.sosGpsSeg,'',{type:'number',min:3,max:60}),
     sir=H('input',{type:'checkbox',checked:a.sosSirena!==false}),fotosF=inp(a.fotosFase==null?1:a.fotosFase,'1',{type:'number',min:0,max:20}),ln=H('input',{type:'checkbox',checked:!!a.snifLonNeg}),
     gre=inp(lk.gre),agua=inp(lk.agua),hid=inp(lk.hidrantes),
     est=inp(c.estacion||'','(vacío = el que escribió en el script)'),em=H('textarea',{rows:2,value:c.emails||'',placeholder:'correo1@gmail.com, correo2@gmail.com'}),
@@ -2149,7 +2149,7 @@ async function admApp(){
   const b=H('button',{className:'btn',textContent:'Guardar'});
   b.onclick=async()=>{b.disabled=true;msg.textContent='Guardando…';
     try{
-      const app={titulo:t.value.trim()||'Registrar emergencia',org:o.value.trim()||'CBV La Unión',guardiaTel:gt.value.replace(/[^\d+]/g,''),sosSirena:sir.checked,gpsSeg:Math.max(10,Math.min(120,+gp.value||20)),sosGpsSeg:Math.max(3,Math.min(60,+sgp.value||5)),recordHoras:Math.max(1,Math.min(48,+rh.value||3)),snifLonNeg:ln.checked,fotosFase:Math.max(0,Math.min(20,Math.round(+fotosF.value))),links:{gre:gre.value.trim(),agua:agua.value.trim(),hidrantes:hid.value.trim()}};
+      const app={titulo:t.value.trim()||'Registrar emergencia',org:o.value.trim()||'CBV La Unión',guardiaTel:gt.value.replace(/[^\d+]/g,''),sosSirena:sir.checked,gpsSeg:Math.max(10,Math.min(120,+gp.value||20)),sosGpsSeg:Math.max(3,Math.min(60,+sgp.value||5)),snifLonNeg:ln.checked,fotosFase:Math.max(0,Math.min(20,Math.round(+fotosF.value))),links:{gre:gre.value.trim(),agua:agua.value.trim(),hidrantes:hid.value.trim()}};
       need(await call('cfgSet',{clave:'app',valor:app}));need(await call('cfgSet',{clave:'emails',valor:em.value.trim()}));
       need(await call('cfgSet',{clave:'avisos',valor:av}));
       need(await call('cfgSet',{clave:'rangosOper',valor:ro.value.split(',').map(s=>s.trim()).filter(Boolean)}));
@@ -2159,7 +2159,7 @@ async function admApp(){
   test.onclick=async()=>{msg.textContent='Enviando prueba…';try{msg.textContent=resumenPrueba(need(await call('avisoPrueba',{},{ms:120000})))+' (Guarde antes los cambios si acaba de modificarlos.)'}catch(e){msg.textContent=humanErr(e)}};
   setBoxS('app',
     card(H('h3',{},'Textos de la aplicación'),H('div',{className:'tools'},lbl('Título de la aplicación del celular',t),lbl('Nombre de la institución',o))),
-    card(H('h3',{},'Guardia y SOS'),H('div',{className:'tools'},lbl('Teléfono de la guardia (botones «Llamar» y WhatsApp, y mensaje de SOS)',gt),lbl('Segundos entre envíos de ubicación (normal)',gp),lbl('Segundos entre envíos con SOS activo',sgp),lbl('Horas sin tocar un reporte borrador antes de recordarlo al CI (SMS y correo)',rh)),
+    card(H('h3',{},'Guardia y SOS'),H('div',{className:'tools'},lbl('Teléfono de la guardia (botones «Llamar» y WhatsApp, y mensaje de SOS)',gt),lbl('Segundos entre envíos de ubicación (normal)',gp),lbl('Segundos entre envíos con SOS activo',sgp)),
       H('label',{style:'display:flex;gap:8px;align-items:center;flex-direction:row'},sir,'Sonar la sirena también en el teléfono de quien activa el SOS')),
     card(H('h3',{},'Cambio de estado por fotos'),H('p',{className:'derived'},'Cuando el comandante sube esta cantidad de fotos de una emergencia que sigue en «Requiere atención», pasa sola a «Atendiendo». Escriba 1 para que baste con la primera foto, 2 para dos fotos, o 0 para apagar el cambio automático (también pasa a «Atendiendo» cuando el borrador registra la hora de llegada al sitio).'),H('div',{className:'tools'},lbl('Fotos necesarias para pasar a «Atendiendo»',fotosF))),
     card(H('h3',{},'Enlaces de las herramientas del celular'),H('p',{className:'derived'},'Los mapas de fuentes de agua e hidrantes deben estar compartidos como «Cualquier persona con el enlace puede ver» en Google My Maps; si no, no se verán dentro de la aplicación.'),lbl('Guía GRE 2024 (PDF)',gre),lbl('Mapa de fuentes de agua',agua),lbl('Mapa de hidrantes',hid)),
@@ -2665,12 +2665,14 @@ async function admWha(){
     card(H('h3',{},'Notificaciones en el teléfono'),H('p',{className:'derived'},'Cada bombero debe permitir las notificaciones la primera vez que abre la aplicación. Con eso el llamado, el SOS y el chat le suenan aunque tenga la aplicación cerrada (en iPhone, primero «Agregar a pantalla de inicio»).'),H('div',{className:'dl'},push)),card(msg));
   /* SMS por el celular de la central */
   {const sm=Object.assign({activo:false,url:'https://api.sms-gate.app/3rdparty/v1/messages',usuario:'',clave:'',extras:[]},c.sms||{});
+   const rc=Object.assign({a:1,b:1,c:1,dias:7,bHoras:3,bCada:6},sm.rec||{});sm.rec=rc;
+   const nm=(k,mi,ma)=>{const i=H('input',{type:'number',min:mi,max:ma,value:rc[k]});i.oninput=()=>{const v=Math.round(+i.value);rc[k]=isFinite(v)?Math.max(mi,Math.min(ma,v)):rc[k]};return i};
    const smsg=H('div',{className:'derived',role:'status'});
    const act=H('input',{type:'checkbox',checked:!!sm.activo});act.onchange=()=>sm.activo=act.checked;
    const g=(k,ph,tipo)=>{const i=H('input',{value:sm[k]||'',placeholder:ph||'',type:tipo||'text'});i.oninput=()=>sm[k]=i.value.trim();return i};
    const ex=H('textarea',{rows:2,value:(sm.extras||[]).join('\n'),placeholder:'Números adicionales (uno por línea), por ejemplo el de la guardia'});ex.oninput=()=>sm.extras=ex.value.split('\n').map(x=>x.trim()).filter(Boolean);
    const gs=H('button',{className:'btn',textContent:'Guardar SMS'});
-   gs.onclick=async()=>{gs.disabled=true;try{need(await call('cfgSet',{clave:'sms',valor:{activo:!!sm.activo,url:sm.url||'',usuario:sm.usuario||'',clave:sm.clave||'',extras:sm.extras||[]}}));smsg.textContent='Guardado. Pulse «Enviar SMS de prueba» para comprobarlo.'}catch(e){smsg.textContent='No se pudo: '+humanErr(e)}gs.disabled=false};
+   gs.onclick=async()=>{gs.disabled=true;try{need(await call('cfgSet',{clave:'sms',valor:{activo:!!sm.activo,url:sm.url||'',usuario:sm.usuario||'',clave:sm.clave||'',extras:sm.extras||[],rec:{a:rc.a,b:rc.b,c:rc.c,dias:rc.dias,bHoras:rc.bHoras,bCada:rc.bCada}}}));smsg.textContent='Guardado. Pulse «Enviar SMS de prueba» para comprobarlo.'}catch(e){smsg.textContent='No se pudo: '+humanErr(e)}gs.disabled=false};
    const gp=H('button',{className:'btn alt',textContent:'Enviar SMS de prueba'});
    gp.onclick=async()=>{smsg.textContent='Enviando…';try{const r=need(await call('smsPrueba',{},{ms:60000}));smsg.textContent=(String(r.estado).indexOf('enviado')===0?'Orden entregada al celular de la central ('+r.destinos+' número(s)). Revise que llegue el mensaje.':'No se envió: '+r.estado)}catch(e){smsg.textContent=humanErr(e)}};
    const h=document.getElementById('as-wha');
@@ -2679,6 +2681,12 @@ async function admWha(){
     H('p',{className:'derived'},'Se envía SMS en los llamados (según el tipo: emergencia a bomberos, solo empleados, institucional), en los SOS (a todo el personal), en sus cierres, a cada persona asignada a una emergencia y a quien tenga reportes pendientes por terminar. Los números salen del personal activo. Los llamados silenciosos no envían SMS. El texto va sin tildes ni emojis para que cada mensaje sea corto.'),
     H('label',{},'Activar envío de SMS ',act),
     lbl('Dirección del servicio',g('url','https://api.sms-gate.app/3rdparty/v1/messages')),lbl('Usuario',g('usuario')),lbl('Contraseña',g('clave','','password')),lbl('Números adicionales',ex),
+    H('h4',{},'Recordatorios de reportes pendientes (SMS, notificación y correo)'),
+    H('p',{className:'derived'},'Cuántas veces se avisa al comandante de incidentes dentro de cada plazo (0 = no avisar en ese plazo). Los avisos se reparten por igual dentro del plazo; el último cae al final. El plazo para el reporte es de 48 horas desde el cierre de la emergencia.'),
+    H('div',{className:'tools'},lbl('Primeras 24 horas tras el cierre: veces',nm('a',0,6)),lbl('De las 24 a las 48 horas: veces',nm('b',0,6)),lbl('Después de las 48 horas (vencido): veces por día, entre 8 a. m. y 8 p. m.',nm('c',0,6)),lbl('Días máximos de recordatorio tras el cierre',nm('dias',1,14))),
+    H('p',{className:'derived'},'Reportes borradores (empezados y sin terminar):'),
+    H('div',{className:'tools'},lbl('Horas sin tocar el borrador antes del primer aviso',nm('bHoras',1,48)),lbl('Horas entre un aviso y el siguiente',nm('bCada',1,48))),
+    H('p',{className:'derived'},'SOS: al recibirse un SOS se envía SMS a todo el personal con teléfono, a los números adicionales y al teléfono de la guardia.'),
     H('div',{className:'tools'},gs,gp),smsg))}
 
 }
