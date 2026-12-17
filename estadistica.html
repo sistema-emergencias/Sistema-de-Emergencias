@@ -130,6 +130,8 @@ svg text.val{fill:var(--fg)}
 .unit.old{background:#999;box-shadow:0 0 0 2px #999}
 .unit.sos{background:#d62a1c;box-shadow:0 0 0 4px #d62a1c}
 .pill.bad{border-color:var(--accent);color:var(--accent)}
+select.falta{border:2px solid #d4271c!important;background:#fde8e6!important;color:#8f130b!important;box-shadow:0 0 0 3px rgba(212,39,28,.25)}
+label.falta{color:#d4271c;font-weight:700}
 .adm-grid{display:grid;gap:10px}
 .adm-f{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.3fr) auto auto;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}
 .adm-f label{display:flex;gap:4px;align-items:center;font-size:12px;white-space:nowrap}
@@ -3706,6 +3708,8 @@ function audHtml(p){
 function audLeer(p,tipo){
   const aud=(document.querySelector('input[name="'+p+'-aud"]:checked')||{}).value||'general';
   let clase=ES_ASK(tipo)?($(p+'-cl')||{}).value:(ES_INST(tipo)?'institucional':'emergencia');
+  const sc=$(p+'-cl');if(sc){sc.classList.remove('falta');const lw=$(p+'-clw');if(lw)lw.classList.remove('falta')}
+  if(ES_ASK(tipo)&&!clase&&sc){sc.classList.add('falta');const lw=$(p+'-clw');if(lw)lw.classList.add('falta');sc.setAttribute('aria-invalid','true');sc.addEventListener('change',()=>{sc.classList.remove('falta');sc.removeAttribute('aria-invalid');if(lw)lw.classList.remove('falta')},{once:true});try{sc.scrollIntoView({block:'center'});sc.focus()}catch(e){}}
   if(ES_ASK(tipo)&&!clase)return {err:'Indique si «'+tipo+'» es una emergencia o solo acompañamiento/prevención.'};
   return {aud,clase};
 }
