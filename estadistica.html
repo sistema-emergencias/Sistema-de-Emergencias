@@ -130,6 +130,10 @@ svg text.val{fill:var(--fg)}
 .unit.old{background:#999;box-shadow:0 0 0 2px #999}
 .unit.sos{background:#d62a1c;box-shadow:0 0 0 4px #d62a1c}
 .pill.bad{border-color:var(--accent);color:var(--accent)}
+dialog label.vc-row{display:grid!important;grid-template-columns:22px minmax(0,1fr);column-gap:12px;align-items:start;justify-content:start;text-align:left;width:100%;margin:0;padding:10px 8px;border-bottom:1px solid var(--line,rgba(128,128,128,.25));cursor:pointer}
+dialog label.vc-row>input{width:18px;height:18px;margin:2px 0 0;padding:0;justify-self:start}
+dialog label.vc-row>div{text-align:left;min-width:0;overflow-wrap:anywhere}
+dialog label.vc-row>div>*{text-align:left}
 select.falta{border:2px solid #d4271c!important;background:#fde8e6!important;color:#8f130b!important;box-shadow:0 0 0 3px rgba(212,39,28,.25)}
 label.falta{color:#d4271c;font-weight:700}
 .adm-grid{display:grid;gap:10px}
@@ -4005,7 +4009,7 @@ async function vincularReporteUI(id,volver){
   try{
     const r=need(await call('repCandidatos',{id}));
     dlg('<h3>Vincular un reporte a la emergencia</h3><p class="derived">Elija el reporte que corresponde a esta emergencia. Al vincularlo, el sistema la marca como completa. Primero aparecen los del comandante y los de la misma categoría.</p><div class="scroll" style="max-height:50vh">'+
-      (r.candidatos.length?r.candidatos.map(c=>'<label class="ntf" style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="vc" value="'+esc(c.tmp)+'" style="width:auto;margin-top:4px"><div><b>'+esc(c.num||c.tmp)+'</b> · '+esc(tc(c.cat||''))+' · '+esc(c.fecha||'')+' '+esc(c.hora||'')+'<br><span class="derived">'+esc(c.por||'')+(c.dir?' · '+esc(c.dir):'')+' · '+(c.estado==='final'?'terminado':'borrador')+'</span>'+(c.delCmd?' <span class="pill on">del comandante</span>':'')+(c.mismaCat?' <span class="pill info">misma categoría</span>':'')+'</div></label>').join(''):'<p class="derived">No hay reportes sin vincular.</p>')+
+      (r.candidatos.length?r.candidatos.map(c=>'<label class="ntf vc-row"><input type="radio" name="vc" value="'+esc(c.tmp)+'"><div><b>'+esc(c.num||c.tmp)+'</b> · '+esc(tc(c.cat||''))+' · '+esc(c.fecha||'')+' '+esc(c.hora||'')+'<br><span class="derived">'+esc(c.por||'')+(c.dir?' · '+esc(c.dir):'')+' · '+(c.estado==='final'?'terminado':'borrador')+'</span>'+(c.delCmd?' <span class="pill on">del comandante</span>':'')+(c.mismaCat?' <span class="pill info">misma categoría</span>':'')+'</div></label>').join(''):'<p class="derived">No hay reportes sin vincular.</p>')+
       '</div><div class="derived" id="vc-out" role="status"></div><div class="dl"><button class="btn" id="vc-ok">Vincular el reporte elegido</button><button class="btn alt" id="vc-no">Cancelar</button></div>',()=>{
       $('vc-no').onclick=()=>volver?volver():dlgCerrar();
       $('vc-ok').onclick=async()=>{const sel=document.querySelector('input[name=vc]:checked');if(!sel){$('vc-out').textContent='Elija un reporte.';return}
