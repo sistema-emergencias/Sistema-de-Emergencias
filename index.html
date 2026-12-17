@@ -1035,11 +1035,11 @@ function renderField(f){
       const pintar=()=>{
         box.innerHTML='';const gr={};ordenarPorRango(nombres).filter(n=>!sel.has(n)).filter(n=>!fq||(/^\d+$/.test(fq)?norm(codDe(n)).replace(/^0+(?=\d)/,'')===fq.replace(/^0+(?=\d)/,''):norm(n).includes(fq))).forEach(n=>{const g=gradoDe(n)||'Otros / sin grado';(gr[g]=gr[g]||[]).push(n)});
         const mk=(n,row)=>{const b=chipBtn(n,sel.has(n),()=>{const nuevo=!sel.has(n);nuevo?sel.add(n):sel.delete(n);setV(f.p,ordenarPorRango([...sel]));if(nuevo&&fq){fq='';try{bq.value=''}catch(e){}}pintar();if(nuevo){try{bq.focus({preventScroll:true})}catch(e){}}});b.disabled=dis;if(codDe(n))b.title='Código '+codDe(n);row.append(b)};
-        if(sel.size){box.append(el('div','derived','Seleccionados ('+sel.size+')'));const r0=el('div','chips');ordenarPorRango([...sel]).forEach(n=>mk(n,r0));box.append(r0)}
         if(fq)Object.keys(gr).sort((a,b)=>rangoIdx(a)-rangoIdx(b)||a.localeCompare(b,'es')).forEach(g=>{   /* la lista solo aparece al buscar; los marcados quedan arriba */
           box.append(el('div','derived',g));const row=el('div','chips');
           gr[g].forEach(n=>mk(n,row));box.append(row)});
         else if(!sel.size)box.append(el('p','derived','Escriba un nombre o código en el buscador para encontrar y marcar al personal.'));
+        if(sel.size){box.append(el('div','derived','Seleccionados ('+sel.size+')'));const r0=el('div','chips');ordenarPorRango([...sel]).forEach(n=>mk(n,r0));box.append(r0)}
       };
       const bq=inp('search',{placeholder:'Buscar por nombre o por código'});bq.disabled=false;bq.oninput=()=>{fq=norm(bq.value.trim());pintar();if(fq&&!box.querySelector('button'))box.append(el('p','derived','Nadie coincide con «'+bq.value.trim()+'». Puede escribirlo abajo en «Otro nombre».'))};
       ctl.append(bq);pintar();ctl.append(box);
@@ -2987,7 +2987,14 @@ let PEND=lsGet('cbv_pend',{lista:[],t:0});
 const plazoTxt=p=>{const ms=p.limite-Date.now();return ms<=0?'⚠️ Plazo vencido (se cumplió el '+fhTxt(p.limite)+')':'Plazo: hasta el '+fhTxt(p.limite)+' ('+(ms<3600000?Math.max(1,Math.round(ms/60000))+' min':Math.round(ms/3600000)+' h')+' restantes)'};
 async function repPendPoll(){
   if(!online||!loggedIn())return;
-  try{const r=await call('repPend');if(r&&r.ok){PEND={lista:r.pendientes||[],t:Date.now()};lsSet('cbv_pend',PEND);avisarPend()}}catch(e){}
+  try{const r=await call('repPend');if(r&&r.ok){PEND={lista:await pendLimpia(r.pendientes||[]),t:Date.now()};lsSet('cbv_pend',PEND);avisarPend()}}catch(e){}
+}
+/* una emergencia aparece UNA sola vez en los pendientes, y no si este teléfono ya tiene su reporte terminado */
+async function pendLimpia(l){
+  const vistos=new Set(),u=[];
+  (l||[]).forEach(p=>{if(p&&p.id&&!vistos.has(p.id)){vistos.add(p.id);u.push(p)}});
+  try{const regs=await DB.all('regs');const fin=new Set(regs.filter(r=>r.estado==='final'&&r.datos&&r.datos.extra&&r.datos.extra._llam).map(r=>r.datos.extra._llam));
+    return u.filter(p=>!fin.has(p.id))}catch(e){return u}
 }
 function hacerReportePend(p){
   if(p.reporte&&p.reporte.tmp&&p.reporte.estado!=='final')return abrir(p.reporte.tmp);
@@ -3007,8 +3014,9 @@ function avisarPend(){
 /* «Mis registros»: los pendientes aparecen vinculados arriba */
 {const rl0=renderList;renderList=async function(){await rl0.apply(this,arguments);
   const box=$('recs');if(!box||!PEND.lista.length)return;
-  const w=el('section','card');w.append(el('h3','','📝 Reportes pendientes de emergencias'));
-  PEND.lista.forEach(p=>{const d=el('div','fnrow');d.style.display='block';d.append(el('b','',(p.num?p.num+' · ':'')+p.msg),el('br'),el('span','derived',plazoTxt(p)),el('br'));
+  box.querySelectorAll('#pend-card').forEach(z=>z.remove());   /* varias pintadas a la vez no repiten la tarjeta */
+  const w=el('section','card');w.id='pend-card';w.append(el('h3','','📝 Reportes pendientes de emergencias'));
+  [...new Map(PEND.lista.map(p=>[p.id,p])).values()].forEach(p=>{const d=el('div','fnrow');d.style.display='block';d.append(el('b','',(p.num?p.num+' · ':'')+p.msg),el('br'),el('span','derived',plazoTxt(p)),el('br'));
     const b=el('button','btn sm',p.reporte&&p.reporte.estado!=='final'?'Continuar el reporte':'Hacer el reporte');b.type='button';b.onclick=()=>hacerReportePend(p);d.append(b);w.append(d)});
   box.prepend(w);
 }}
@@ -3263,7 +3271,7 @@ abrirRegistro=async function(){
   if(online){const pp=repPendPoll();await Promise.race([pp,new Promise(r=>setTimeout(r,350))])}   /* no espera a la red más de 0,35 s: usa los pendientes ya guardados y se actualiza solo */
   const enCurso=(REG&&REG.estado!=='final')||(!REG&&D&&D.fecha&&hasContent({datos:D}));
   const ligado=(D&&D.extra&&D.extra._llam)||'';
-  const cand=(PEND.lista||[]).map(p=>({id:p.id,num:p.num,msg:p.msg,lugar:p.lugar,fecha:p.cierre||p.cuando,p}));
+  const cand=[...new Map((PEND.lista||[]).map(p=>[p.id,p])).values()].map(p=>({id:p.id,num:p.num,msg:p.msg,lugar:p.lugar,fecha:p.cierre||p.cuando,p}));
   (ASIG.lista||[]).filter(x=>x.estado!=='asignado'&&x.emerg&&debeReportar(x)&&!cand.some(c=>c.id===x.emerg)).forEach(x=>{const e=x.emergencia||{};cand.push({id:x.emerg,num:e.num,msg:e.msg,lugar:e.lugar,fecha:e.cuando||Date.now(),x})});
   const otros=cand.filter(c=>!(enCurso&&ligado===c.id));
   if(!enCurso&&!otros.length){await nuevaEmergencia();return}
@@ -3275,7 +3283,9 @@ abrirRegistro=async function(){
     h+='<div class="chips"><button class="btn alt" type="button" id="rr-new">Es otro evento: empezar un reporte nuevo</button><button class="btn alt" type="button" id="rr-no">Cancelar</button></div>';
     dlgA(h,d=>{
       const c0=$('rr-cont');if(c0)c0.onclick=()=>{dlgC();show('form');renderStep();res()};
-      d.querySelectorAll('[data-rr]').forEach(b=>b.onclick=async()=>{dlgC();if(enCurso)await flushSave();const c=otros[+b.dataset.rr];if(c.p)hacerReportePend(c.p);else reporteDeLlamado(c.x);res()});
+      d.querySelectorAll('[data-rr]').forEach(b=>b.onclick=async()=>{dlgC();if(enCurso)await flushSave();const c=otros[+b.dataset.rr];try{if(c.p)await hacerReportePend(c.p);else await reporteDeLlamado(c.x)}catch(er){toast('No se pudo abrir el reporte: '+(er&&er.message||er),1)}
+        if(VISTA!=='form'){const hay=(await DB.all('regs')).some(r=>llamDe(r)===c.id&&r.estado==='final');if(!hay){show('form');renderStep()}}   /* siempre lleva a llenar el reporte */
+        res()});
       d.querySelectorAll('[data-rv]').forEach(b=>b.onclick=()=>{dlgC();const c=otros[+b.dataset.rv];D.extra=D.extra||{};D.extra._llam=c.id;try{if(!D.dir&&c.lugar)D.dir=c.lugar}catch(er){}autosave();toast('Su borrador quedó vinculado a esa emergencia.');show('form');renderStep();res()});
       $('rr-new').onclick=async()=>{dlgC();if(enCurso)await flushSave();await nuevaEmergencia();toast(enCurso?'Su borrador anterior quedó guardado en «Mis registros». Empezó un reporte nuevo.':'Reporte nuevo.');res()};
       $('rr-no').onclick=()=>{dlgC();res()}});

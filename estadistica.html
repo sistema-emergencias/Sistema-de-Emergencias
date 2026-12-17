@@ -1573,6 +1573,68 @@ function editForm(r){
   {const pz=plazoCard(r,o);if(pz)card.append(pz)}
   const getters=[];
   const lab=(t,c)=>{const l=document.createElement('label');l.style.marginTop='6px';l.append(document.createTextNode(t));l.append(c);return l};
+  const X=(t,cl,tx)=>{const e=document.createElement(t);if(cl)e.className=cl;if(tx!=null)e.textContent=tx;return e};
+  const eqv0=(a,b)=>JSON.stringify([...(a||[])].sort())===JSON.stringify([...(b||[])].sort());
+  const REPINTA=[];let ciNuevo,persGet=null;
+  const normT=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const rosterL=()=>((ROSTERD&&ROSTERD.personal)||[]);
+  const nombresR=()=>rosterL().map(x=>x.nombre);
+  if(!ROSTERD)roster().then(()=>REPINTA.forEach(f=>{try{f()}catch(e){}}));
+  const chipB=(t,on,fn)=>{const b=X('button','chip',t);b.type='button';b.setAttribute('aria-pressed',String(!!on));b.onclick=fn;return b};
+  const selTxt=(val,ops,vac)=>{const c=X('select');c.append(new Option(vac,''));ops.forEach(([a,b])=>c.append(new Option(b,a)));
+    if(val){const k=[...c.options].find(x=>normT(x.value)===normT(val));if(k)c.value=k.value;else{c.append(new Option(val,val));c.value=val}}return c};
+  const persUI=(v)=>{
+    const c=X('div'),box=X('div');const sel=new Set(Array.isArray(v)?v:[]);let fq='';
+    const orden=n=>{const i=nombresR().indexOf(n);return i<0?9999:i};
+    const ord=a=>[...a].sort((x,y)=>orden(x)-orden(y)||x.localeCompare(y,'es'));
+    const bq=X('input');bq.type='search';bq.placeholder='Buscar por nombre o por código';
+    const pintar=()=>{box.innerHTML='';
+      const R=rosterL();
+      if(fq){const row=X('div','chips');
+        R.filter(x=>!sel.has(x.nombre)&&(/^\d+$/.test(fq)?String(x.codigo||'').replace(/^0+(?=\d)/,'')===fq.replace(/^0+(?=\d)/,''):normT(x.nombre).includes(fq))).forEach(x=>row.append(chipB((x.grado?x.grado+' ':'')+x.nombre,false,()=>{sel.add(x.nombre);fq='';bq.value='';pintar()})));
+        box.append(row.children.length?row:X('p','derived','Nadie coincide con «'+bq.value.trim()+'». Puede escribirlo abajo en «Otro nombre».'))}
+      else if(!sel.size)box.append(X('p','derived',R.length?'Escriba un nombre o código en el buscador para agregar personal.':'Cargando la lista del personal…'));
+      if(sel.size){box.append(X('div','derived','Seleccionados ('+sel.size+') · toque para quitar'));const r0=X('div','chips');ord(sel).forEach(n=>r0.append(chipB(n,true,()=>{sel.delete(n);pintar()})));box.append(r0)}};
+    bq.oninput=()=>{fq=normT(bq.value.trim());pintar()};
+    const g=X('div');g.style.cssText='display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:6px';const i=X('input');i.placeholder='Otro nombre (si no está en la lista)';const bt=X('button','btn alt sm','Agregar');bt.type='button';
+    bt.onclick=()=>{const n=i.value.trim();if(!n)return;sel.add(n);i.value='';pintar()};g.append(i,bt);
+    c.append(bq,box,g);REPINTA.push(pintar);pintar();
+    return {c,get:()=>ord(sel)}};
+  const listaUI=(f,v)=>{
+    const L=E.LISTAS[f.lista],c=X('div'),rows=X('div');c.style.cssText=rows.style.cssText='display:grid;gap:8px';
+    const addRow=vals=>{if(rows.children.length>=L.max)return;const d=X('div','lrow');d._g=[];
+      L.cols.forEach(([k,lab,type])=>{const l=X('label');l.append(X('small','',lab));let ctl,get;const val=(vals&&vals[k])||'';
+        if(type==='tdoc'){ctl=selTxt(val,E.TDOC,'Tipo…');get=()=>ctl.value}
+        else if(type==='time'){ctl=timeSel(h24(val));get=()=>ctl.getVal()}
+        else if(type==='area'){ctl=X('textarea');ctl.rows=2;ctl.value=val;get=()=>ctl.value.trim()}
+        else{ctl=X('input');ctl.type=type==='number'?'number':'text';ctl.value=val;get=()=>ctl.value.trim()}
+        l.append(ctl);d._g.push([k,get]);d.append(l)});
+      const q=X('button','btn alt sm','Quitar');q.type='button';q.onclick=()=>d.remove();d.append(q);rows.append(d)};
+    (Array.isArray(v)?v:[]).forEach(addRow);
+    const b=X('button','btn alt sm','Agregar '+(f.lista==='acc'?'acción':f.lista==='les'?'lesionado':f.lista==='iotras'?'institución':f.lista==='hall'?'hallazgo':'vehículo'));b.type='button';b.onclick=()=>addRow(null);
+    c.append(rows,b);
+    return {c,get:()=>[...rows.children].map(d=>{const o={};d._g.forEach(([k,g])=>o[k]=g());return o}).filter(o=>Object.values(o).some(Boolean))}};
+  const vehsDe=()=>{const m=(base.veh||'')+'';return m.split(',').map(s=>s.trim()).filter(Boolean)};
+  const sciUI2=(v)=>{
+    const c=X('div');c.style.cssText='display:grid;gap:10px';const o0=Object.assign({},v||{});if(!o0.grupos)o0.grupos=[];
+    const nom=()=>{const a=nombresR();Object.values(o0).forEach(x=>{if(typeof x==='string'&&x&&!a.includes(x)&&/\s/.test(x))a.push(x)});(o0.grupos||[]).forEach(g=>{if(g.n&&!a.includes(g.n))a.push(g.n)});return a};
+    const sels=[];
+    const mkSel=(val,vac)=>{const s=X('select');const pinta=()=>{const cur=s.value||val;s.innerHTML='';s.append(new Option(vac,''));const a=nom();if(cur&&!a.includes(cur))a.push(cur);a.forEach(n=>s.append(new Option(n,n)));s.value=cur||''};pinta();REPINTA.push(pinta);return s};
+    c.append(X('div','derived','Marque solo las funciones que se activaron; las que no se marquen las asume el Comandante del incidente.'));
+    const roles={};
+    E.SCI_ROLES.forEach(([k,lab,hint])=>{const r=X('div');r.style.cssText='display:grid;gap:3px';r.append(X('b','',lab),X('small','derived',hint));const s=mkSel(o0[k]||'',k==='ci'?'Elija…':'Sin activar (la asume el comandante)');roles[k]=s;r.append(s);c.append(r)});
+    c.append(X('h3','','Qué hizo cada unidad'));
+    const us=[...new Set([...vehsDe(),...(o0.grupos||[]).map(g=>g.u).filter(Boolean)])];const gs=[];
+    if(!us.length)c.append(X('div','derived','No hay vehículos marcados en el registro.'));
+    us.forEach(u=>{const g0=(o0.grupos||[]).find(g=>g.u===u)||{u,f:'',n:''};const r=X('div');r.style.cssText='display:grid;gap:3px';r.append(X('b','','Unidad '+u));
+      const sf=selTxt(g0.f||'',E.SCI_FUNC.map(x=>[x,x]),'Sin función específica (opcional)');const sn=mkSel(g0.n||'','Sin asignar');r.append(sf,X('small','derived','A cargo de la unidad (opcional)'),sn);gs.push([u,sf,sn,g0]);c.append(r)});
+    return {c,get:()=>{const o=Object.assign({},o0);E.SCI_ROLES.forEach(([k])=>{if(roles[k].value)o[k]=roles[k].value;else delete o[k]});
+      o.grupos=gs.filter(([u,sf,sn])=>sf.value||sn.value).map(([u,sf,sn,g0])=>({u,f:sf.value,n:sn.value,p:g0.p||[]}));
+      ciNuevo=o.ci||'';return o}}};
+  const chipsNUI=(v)=>{const sel=new Set(String(v||'').split(',').map(s=>s.trim()).filter(Boolean));const row=X('div','chips');
+    const vl=((ROSTERD&&ROSTERD.veh&&ROSTERD.veh.length)?ROSTERD.veh:E.VEH).slice();
+    const pv=()=>{row.innerHTML='';const todos=[...vl,...[...sel].filter(x=>!vl.includes(x))];todos.forEach(x=>row.append(chipB(x,sel.has(x),()=>{sel.has(x)?sel.delete(x):sel.add(x);pv()})))};pv();
+    return {c:row,get:()=>[...sel].join(', ')}};
   const mk=(f,v)=>{
     let c,get;const val=v==null?'':v;
     switch(f.t){
@@ -1581,20 +1643,21 @@ function editForm(r){
       case 'time':c=timeSel(h24(val));get=()=>c.getVal();break;
       case 'area':c=document.createElement('textarea');c.value=val;get=()=>c.value.trim();break;
       case 'cat':c=document.createElement('select');CATS.forEach(x=>c.append(new Option(x,x)));if(!CATS.includes(val)&&val)c.append(new Option(val,val));c.value=val;get=()=>c.value;break;
-      case 'sel':case 'selv':case 'chip1':{c=document.createElement('select');c.append(new Option('(vacío)',''));(f.o||[]).map(x=>Array.isArray(x)?x:[x,x]).forEach(([a,b])=>c.append(new Option(b,a)));if(val&&![...c.options].some(x=>x.value===val))c.append(new Option(val,val));c.value=val;get=()=>c.value;break}
-      case 'yn':c=document.createElement('select');['','SI','NO'].forEach(x=>c.append(new Option(x||'(vacío)',x)));c.value=val;get=()=>c.value;break;
-      case 'pers':c=document.createElement('input');c.value=(Array.isArray(v)?v:[]).join(', ');get=()=>c.value.split(',').map(s=>s.trim()).filter(Boolean);break;
-      case 'pair':{c=document.createElement('input');const a=Array.isArray(v)?v:['',''];c.value=a.join(' | ');c.placeholder='unidades | vehículos';get=()=>{const p=c.value.split('|').map(s=>s.trim());return [p[0]||'',p[1]||'']};break}
-      case 'list':{const L=E.LISTAS[f.lista];c=document.createElement('textarea');c.rows=3;c.placeholder='Una fila por línea: '+L.cols.map(x=>x[1]).join(' | ')+(f.lista==='acc'?' (la hora en 24 h, ej. 14:35)':'');c.value=(Array.isArray(v)?v:[]).map(x=>L.cols.map(cc=>x[cc[0]]||'').join(' | ')).join('\n');
-        get=()=>c.value.split('\n').map(s=>s.trim()).filter(Boolean).map(line=>{const p=line.split('|').map(s=>s.trim()),ob={};L.cols.forEach((cc,i)=>ob[cc[0]]=p[i]||'');return ob});break}
-      case 'sci':{c=document.createElement('textarea');c.rows=4;c.value=JSON.stringify(v||{},null,1);c.placeholder='Datos del organigrama (formato técnico)';get=()=>{try{return JSON.parse(c.value||'{}')}catch(e){throw new Error('El organigrama del incidente no tiene un formato válido.')}};break}
+      case 'sel':case 'selv':case 'chip1':{c=selTxt(val,(f.o||[]).map(x=>Array.isArray(x)?x:[x,x]),'(sin responder)');get=()=>c.value;break}
+      case 'yn':{c=selTxt(val,[['SI','SI'],['NO','NO']],'(sin responder)');get=()=>c.value;break}
+      case 'pers':{const r=persUI(v);c=r.c;get=r.get;persGet=r.get;break}
+      case 'auto':{c=X('input');c.disabled=true;const pg=persGet;c.value=String((pg?pg().length:0)||val||'');get=()=>{const n=persGet?persGet().length:0;return persGet&&!eqv0(persGet(),base.pers)&&n?n:val};REPINTA.push(()=>{c.value=String((persGet?persGet().length:0)||val||'')});break}
+      case 'chipsN':{const r=chipsNUI(v);c=r.c;get=r.get;break}
+      case 'pair':{const ar=Array.isArray(v)?v:['',''];c=X('div','row');const ii=[0,1].map(k=>{const i=X('input');i.type='number';i.min=0;i.value=ar[k]==null?'':ar[k];const l=X('label');l.append(X('small','',k?'Vehículos':'Unidades'),i);c.append(l);return i});get=()=>[ii[0].value,ii[1].value];break}
+      case 'list':{const r=listaUI(f,v);c=r.c;get=r.get;break}
+      case 'sci':{const r=sciUI2(v);c=r.c;get=r.get;break}
       case 'hec':c=document.createElement('input');c.value=String(val).replace(/\s*HA$/i,'');get=()=>{const t=c.value.trim().replace(',','.');return t?t+' HA':''};break;
       default:c=document.createElement('input');c.value=val;get=()=>c.value.trim();
     }
     return {c,get};
   };
   const extras=((CFGP.form||{}).extras||[]).map(x=>({p:'extra.'+x.id,l:(x.l||x.id)+' (campo adicional)',t:x.t==='area'?'area':x.t==='num'?'num':'text',step:x.step}));
-  let gpsIn=null;
+  let gpsIn=null;const vistos=new Set();
   E.STEPS.forEach(s=>{
     if(s.id==='fotos')return;
     const h=document.createElement('div');h.className='stepH';h.textContent=s.t;card.append(h);
@@ -1606,6 +1669,7 @@ function editForm(r){
         {const bm=document.createElement('button');bm.type='button';bm.className='btn alt sm';bm.textContent='📍 Marcar en el mapa';bm.style.alignSelf='end';bm.onclick=()=>{const c=parseCoord(gpsIn.value);mapaElegir('punto',c?{lat:c.lat,lon:c.lon}:null,p=>{gpsIn.value=gms(p.lat,p.lon)})};gd.append(bm)}
         getters.push({p:'lat',get:()=>{const t=gpsIn.value.trim();if(!t)return '';const p=parseCoord(t);if(!p)throw new Error('No entendí las coordenadas.');return p.lat}});
         getters.push({p:'lon',get:()=>{const t=gpsIn.value.trim();if(!t)return '';const p=parseCoord(t);if(!p)throw new Error('No entendí las coordenadas.');return p.lon}});return}
+      if(vistos.has(f.p))return;vistos.add(f.p);
       const g=mk(f,getP(base,f.p));gd.append(lab(f.l,g.c));getters.push({p:f.p,get:g.get});
       if(f.t==='hec'){const bm=document.createElement('button');bm.type='button';bm.className='btn alt sm';bm.textContent='🗺 Marcar el área en el mapa';bm.style.alignSelf='end';bm.onclick=()=>{const c0=gpsIn?parseCoord(gpsIn.value):null;mapaElegir('area',c0?{lat:c0.lat,lon:c0.lon}:null,a=>{g.c.value=a.ha.toFixed(2);if(gpsIn&&!gpsIn.value.trim())gpsIn.value=gms(a.lat,a.lon)})};gd.append(bm)}
     });
@@ -1637,7 +1701,9 @@ function editForm(r){
   sv.onclick=async()=>{
     if(!mot.value.trim()){err.textContent='Escriba el motivo.';return}
     const nv=clone(base);
-    try{getters.forEach(g=>setP(nv,g.p,g.get()))}catch(e){err.textContent=e.message;return}
+    const eqv=(a,b)=>{const em=x=>x==null||x===''||(Array.isArray(x)&&x.every(em))||(typeof x==='object'&&!Array.isArray(x)&&Object.values(x).every(em));if(em(a)&&em(b))return true;const n=x=>JSON.stringify(x,(k,v)=>v==null?'':(typeof v==='number'?String(v):(v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((q,k2)=>(q[k2]=v[k2],q),{}):v)));return n(a)===n(b)};
+    try{getters.forEach(g=>{const nvv=g.get();if(!eqv(getP(base,g.p),nvv))setP(nv,g.p,nvv)});
+      if(ciNuevo!==undefined&&ciNuevo!==((base.rpt||{}).sci||{}).ci&&ciNuevo){setP(nv,'rpt.cmd.n',ciNuevo)}}catch(e){err.textContent=e.message;return}
     nv.estado=est.value;nv.tipo=TIPO_CAT[nv.cat]||nv.tipo||'OTROS';
     const KEYS=['cat','tipo','fecha','hora','hsal','hlle','hfin','hreg','durmin','dir','bar','zona','lat','lon','area','veg','canal','rep','uni','veh','desc','pers','rpt','inc','extra','estado'];
     const cambios={};KEYS.forEach(k=>{const a=JSON.stringify(base[k]==null?'':base[k]),b=JSON.stringify(nv[k]==null?'':nv[k]);if(a!==b)cambios[k]=nv[k]==null?'':nv[k]});
@@ -4473,7 +4539,7 @@ async function personalGrupoUI(gid,nuevo,A){
       const poner=new Map();bl.forEach(b=>b.querySelectorAll('.b-per input:checked').forEach(i=>poner.set(i.value||i.dataset.n,b)));
       const vSel=new Set(bl.map(b=>b.querySelector('.b-veh').value).filter(Boolean));
       bl.forEach(b=>{
-        b.querySelectorAll('.b-veh option').forEach(o=>{if(!o.value||o.dataset.fijo)return;const mio=b.querySelector('.b-veh').value===o.value,otro=vSel.has(o.value)&&!mio;if(!o.dataset.t)o.dataset.t=o.textContent;o.disabled=otro;o.textContent=otro?'✔ '+o.value+' — vehículo asignado (otro recuadro de este despacho)':o.dataset.t;o.style.background=otro?'#9cc9ea':'';o.style.color=otro?'#0b2a40':''});
+        b.querySelectorAll('.b-veh option').forEach(o=>{if(!o.value||o.dataset.fijo)return;const mio=b.querySelector('.b-veh').value===o.value,otro=vSel.has(o.value)&&!mio;if(!o.dataset.t)o.dataset.t=o.textContent;o.disabled=otro;o.textContent=otro?'✔ '+o.value+' — vehículo asignado':o.dataset.t;o.style.background=otro?'#9cc9ea':'';o.style.color=otro?'#0b2a40':''});
         const lst=b.querySelector('.b-per'),labs=[...lst.querySelectorAll('label')],arriba=[];
         labs.forEach(l=>{const i=l.querySelector('input'),k=i.value||i.dataset.n,otro=poner.has(k)&&poner.get(k)!==b;
           if(!i.checked)i.disabled=i.dataset.oc==='1'||otro;
