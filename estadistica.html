@@ -3629,7 +3629,7 @@ function drawGrupos(){
   let h='';
   gs.forEach(g=>{
     const us=ds.filter(x=>x.grupo===g.id),miembros=us.flatMap(x=>x.pers.map(p=>({u:p.u,n:p.n,veh:x.veh})));
-    const rol=p=>p.rol?'<span class="rol">'+esc(p.rol)+'</span>':'';
+    const rol=p=>{const t=rolDe(p);return t?'<span class="rol">'+esc(t)+'</span>':''};
     h+='<div class="gi" data-g="'+esc(g.id)+'" style="border-left-color:'+esc(g.color)+'"><h4><span class="dot" style="background:'+esc(g.color)+'"></span>'+esc(g.nombre)+'<span class="derived">'+(g.emerg?'→ '+esc(nomE(g.emerg)||'emergencia'):'Disponible')+'</span></h4>'+
       (us.length?us.map(x=>'<div class="un"><b>'+esc(x.veh||'Sin vehículo')+'</b> · '+esc(EST_DESP[x.estado]||x.estado)+(x.conf&&x.conf.length?' · confirmó '+x.conf.length:'')+'<br>'+x.pers.map(p=>esc(p.n)+' '+rol(p)).join(' · ')+(ed?'<br><label class="derived">Unir recurso a grupo de intervención: <select data-mv="'+esc(x.id)+'"><option value="">elegir grupo…</option>'+gs.filter(o=>o.id!==g.id).map(o=>'<option value="'+esc(o.id)+'">'+esc(o.nombre)+'</option>').join('')+'</select></label>':'')+'</div>').join(''):'<p class="derived">Sin unidades. Asígnelas desde «Despachar» en una emergencia.</p>')+
       ((g.pre||[]).filter(id=>nomE(id)).length?'<div class="derived">En cola: '+g.pre.filter(id=>nomE(id)).map(id=>'<span class="pill info">'+esc(nomE(id)||id)+(ed?' <a href="#" data-prx="'+esc(id)+'">✕</a>':'')+'</span>').join(' ')+'</div>':'')+
@@ -3693,6 +3693,7 @@ async function historiaEmerg(arg){
 }}
 
 /* ================= V2.2 · llamado general / solo empleados · emergencia o actividad institucional ================= */
+function rolDe(p){const t=String(p.rol||'').split(' · ').filter(Boolean);if(p.maq&&!/Maquinista/.test(p.rol||''))t.push('Maquinista');if(p.mando&&!/Al mando/.test(p.rol||''))t.push('Al mando del vehículo');return t.join(' · ')}
 const ES_ASK=t=>/LABORES DE PREVENCI/i.test(String(t||''));
 const ES_INST=t=>/CAPACITACI|REUNI[ÓO]N|SERVICIO SOCIAL|SUMINISTRO|VISITA|ACTIVIDAD|INSTITUCIONAL|LOG[ÍI]STIC/i.test(String(t||''));
 const claseDeAlerta=a=>a.clase||(ES_INST(a.msg)?'institucional':'emergencia');
@@ -4079,7 +4080,7 @@ function ubicDe(u,n){
 }
 function filaPersona(p,veh){
   const ub=ubicDe(p.u,p.n);
-  return '<div class="per" style="margin:2px 0 6px 10px">• <b>'+esc(p.n)+'</b>'+(p.rol?' <span class="rol">'+esc(p.rol)+'</span>':'')+
+  return '<div class="per" style="margin:2px 0 6px 10px">• <b>'+esc(p.n)+'</b>'+(rolDe(p)?' <span class="rol">'+esc(rolDe(p))+'</span>':'')+
     (ub?'<br><span class="m">'+(ub.vivo?'📍 en vivo':'📍 última conocida '+fechaHora(ub.t))+' · '+esc(gms(ub.lat,ub.lon))+'</span> <button class="btn alt sm" data-cp="'+esc(gms(ub.lat,ub.lon)+' ('+(+ub.lat).toFixed(6)+', '+(+ub.lon).toFixed(6)+')')+'">Copiar coordenadas</button>':'<br><span class="derived">Sin ubicación</span>')+
     (puedeF('llamados')||esMaster()?' <button class="btn alt sm danger sos3" data-su="'+esc(p.u||'')+'" data-sn="'+esc(p.n)+'" data-sv="'+esc(veh||'')+'" data-sl="'+(ub?ub.lat:'')+'" data-so="'+(ub?ub.lon:'')+'">Activar SOS (mantener 3 s)</button>':'')+'</div>';
 }
