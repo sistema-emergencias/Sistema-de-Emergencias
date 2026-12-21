@@ -1351,9 +1351,32 @@ async function altitudRapida(){
   return new Promise(res=>{if(!navigator.geolocation)return res(null);const t=setTimeout(()=>res(null),4500);
     navigator.geolocation.getCurrentPosition(p=>{clearTimeout(t);res(p.coords.altitude!=null&&isFinite(p.coords.altitude)?p.coords.altitude:null)},()=>{clearTimeout(t);res(null)},{enableHighAccuracy:true,timeout:4400,maximumAge:120000})})
 }
+/* fecha y hora reales en que se tomó la foto (EXIF DateTimeOriginal); null si el archivo no la trae */
+async function exifFecha(file){
+  try{
+    const b=new DataView(await file.slice(0,262144).arrayBuffer());if(b.getUint16(0)!==0xFFD8)return null;
+    let o=2;while(o<b.byteLength-4){const m=b.getUint16(o),len=b.getUint16(o+2);
+      if(m===0xFFE1&&b.getUint32(o+4)===0x45786966){const t=o+10,le=b.getUint16(t)===0x4949,g16=x=>b.getUint16(x,le),g32=x=>b.getUint32(x,le);
+        const ifd0=t+g32(t+4);let ex=0;const n0=g16(ifd0);for(let i=0;i<n0;i++){const e=ifd0+2+i*12;if(g16(e)===0x8769)ex=t+g32(e+8)}
+        if(!ex)return null;const n=g16(ex);
+        for(let i=0;i<n;i++){const e=ex+2+i*12,tag=g16(e);
+          if(tag===0x9003||tag===0x9004){const cnt=g32(e+4),p=cnt>4?t+g32(e+8):e+8;let s='';for(let k=0;k<cnt-1;k++)s+=String.fromCharCode(b.getUint8(p+k));
+            const r=/^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d)/.exec(s);if(r&&+r[1]>2000){const d=new Date(+r[1],+r[2]-1,+r[3],+r[4],+r[5]);return isNaN(d)?null:d}}}
+        return null}
+      if((m&0xFF00)!==0xFF00)break;o+=2+len}
+  }catch(e){}
+  return null;
+}
 async function marcaDeFoto(file,desdeCamara){
   try{
-    const d=desdeCamara||!file||!file.lastModified?new Date():new Date(file.lastModified);
+    /* fecha de la foto: cámara de la app = ahora; de la galería = la fecha real de captura (EXIF); si el archivo no la trae y el reporte está vinculado a una emergencia o la persona ya corrigió a mano el «Día del evento», esa fecha (y hora) y no la de hoy; si no, la del archivo */
+    let d=null;
+    if(desdeCamara||!file)d=new Date();
+    else{
+      d=await exifFecha(file);
+      if(!d&&D&&D.fecha&&((D.extra&&D.extra._llam)||D.fecha!==isoDate(new Date()))){const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(D.fecha),h=/^(\d{1,2}):(\d\d)/.exec(D.hora||'');if(m){d=new Date(+m[1],+m[2]-1,+m[3],h?+h[1]:12,h?+h[2]:0)}}
+      if(!d)d=file.lastModified?new Date(file.lastModified):new Date();
+    }
     const fe=String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();
     const hm=pad(d.getHours(),2)+':'+pad(d.getMinutes(),2);
     if(!(REG&&REG.num)&&typeof online!=='undefined'&&online&&typeof sync==='function'){
@@ -2415,6 +2438,7 @@ async function reporteDeLlamado(x){
   await nuevaEmergencia();
   D.extra=D.extra||{};D.extra._llam=x.emerg;
   const cats=(E.CATS||[]).map(c=>c[0]);const m=cats.find(c=>c===String(e.msg||'').toUpperCase());if(m)D.cat=m;
+  if(Number(e.cuando)>0){const dc=new Date(Number(e.cuando));if(!isNaN(dc)){D.fecha=isoDate(dc);D.hora=pad(dc.getHours(),2)+':'+pad(dc.getMinutes(),2)}}   /* la fecha y hora del reporte son las de la EMERGENCIA, no las de hoy */
   if(e.lugar&&!D.dir)D.dir=e.lugar;
   if(e.quien&&!D.rep)D.rep=e.quien;if(e.tel&&!D.reptel)D.reptel=e.tel;
   if(e.lat!==''&&e.lat!=null&&isFinite(+e.lat)&&!okNum(D.lat)){D.lat=(+e.lat).toFixed(6);D.lon=(+e.lon).toFixed(6)}
@@ -2998,7 +3022,7 @@ async function pendLimpia(l){
 }
 function hacerReportePend(p){
   if(p.reporte&&p.reporte.tmp&&p.reporte.estado!=='final')return abrir(p.reporte.tmp);
-  return reporteDeLlamado({emerg:p.id,emergencia:{msg:p.msg,lugar:p.lugar,lat:p.lat,lon:p.lon,num:p.num}});
+  return reporteDeLlamado({emerg:p.id,emergencia:{msg:p.msg,lugar:p.lugar,lat:p.lat,lon:p.lon,num:p.num,cuando:p.cuando}});
 }
 function avisarPend(){
   if(!PEND.lista.length||VISTA==='form'||document.visibilityState!=='visible')return;
