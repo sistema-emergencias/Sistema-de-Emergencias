@@ -612,7 +612,7 @@
     const sub = sobH.length ? `<div class="bx" style="max-width:90%"><b>PERSONAL OPERATIVO Y VEHÍCULOS · dependen del Jefe de Operaciones</b>${sobH.map(l => E(l.t)).join('<br>')}</div>` : '';
     return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reporte de Emergencias ${E(r.id)}</title><style>${css}</style></head><body>
 <div class="hd">${o.logo1 ? `<img src="${o.logo1}" alt="">` : '<span></span>'}<div class="t">CUERPO DE BOMBEROS VOLUNTARIOS<br>LA UNION - VALLE DEL CAUCA<br><br>REPORTE DE EMERGENCIAS</div>${o.logo2 ? `<img src="${o.logo2}" alt="">` : '<span></span>'}</div>
-<table><tr><th>INCIDENTE N°</th><td style="font-size:15px;font-weight:700;letter-spacing:.35em">${E(seq)}</td><th>Fecha y hora de elaboración</th><td>${E(f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(2, 4) : '')} · ${E(h24(r.hora))} h</td></tr></table>
+<table><tr><th>INCIDENTE N°</th><td style="font-size:15px;font-weight:700;letter-spacing:.35em">${E(seq)}</td><th>Fecha y hora del evento</th><td>${E(f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(2, 4) : '')} · ${E(h24(r.hora))} h</td></tr></table>
 <div class="sec">1. DATOS DE LA PROPIEDAD</div>
 <table><tr><th>Tipo de propiedad</th><td colspan="3">${['Vivienda', 'Finca', 'Comercial', 'Agrícola', 'Vía pública', 'Lote baldío', 'Industrial', 'Otro'].map(t => chk(prop.tipo === t, t)).join('')}</td></tr>${row('Nombre del propietario', v(prop.nom))}<tr><th>Documento de identidad</th><td>${v(prop.doc)}</td><th>N° de contacto</th><td>${v(prop.tel)}</td></tr></table>
 <div class="sec">2. DATOS DEL INCIDENTE</div>
