@@ -720,7 +720,8 @@ async function sync(){
         if(!f.up&&f.orig&&f.marca){
           /* la foto se marcó sin consecutivo: ahora que el registro ya lo tiene, se vuelve a marcar con él; si aún no lo tiene, sale sin esa línea */
           try{const rg=await DB.get('regs',reg.tmp),m2=Object.assign({},f.marca),want=(rg&&rg.num)?'Consecutivo: '+rg.num:'';
-            if(want&&want!==(f.marca.l1||'')){m2.l1=want;m2.pend=false;
+            const cat2=rg&&rg.datos&&rg.datos.cat?tc(rg.datos.cat):'',want2=cat2?'Tipo: '+cat2:'';
+            if((want&&want!==(f.marca.l1||''))||(want2&&want2!==(f.marca.l2||''))){if(want&&want!==(f.marca.l1||'')){m2.l1=want;m2.pend=false}if(want2)m2.l2=want2;
               const c=await compress(f.orig,{marca:m2});f.blob=c.blob;f.thumb=c.thumb;await DB.upd('fotos',f.key,x=>{x.blob=c.blob;x.thumb=c.thumb;x.marca=m2})}}catch(_){}
         }
         if(!f.up){
