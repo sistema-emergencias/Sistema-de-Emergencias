@@ -2,6 +2,8 @@
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<script>try{var _t=localStorage.getItem("cbv_tema"),_r=document.documentElement;if(_t==="claro")_r.setAttribute("data-theme","light");else if(_t==="oscuro")_r.setAttribute("data-theme","dark")}catch(e){}</script>
+
 <meta name="robots" content="noindex,nofollow">
 <link rel="icon" href="icon-192.png">
 <title>CBV La Unión · Central</title>
@@ -582,7 +584,7 @@ const need=r=>{if(!r||!r.ok)throw new Error((r&&(r.detalle||r.error))||'sin resp
 function note(t){const m=$('msg');m.textContent=t;m.hidden=!t}
 /* ¿se abrió desde la aplicación del celular (instalada, o con el acceso que entrega el menú)? */
 function deLaApp(){try{if(sessionStorage.getItem('cbv_deApp'))return true;if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)return true;return !!document.referrer&&/\/(index\.html)?(\?|#|$)/.test(new URL(document.referrer).pathname+'')&&new URL(document.referrer).origin===location.origin}catch(e){return false}}
-function salir(m){try{localStorage.removeItem('cbv_central2')}catch(e){}if(m)try{sessionStorage.setItem('cbv_msg',m)}catch(e){}location.reload()}
+function salir(m){try{localStorage.removeItem('cbv_central2');localStorage.removeItem('cbv_vivo');localStorage.removeItem('cbv_cfgp')}catch(e){}if(m)try{sessionStorage.setItem('cbv_msg',m)}catch(e){}location.reload()}
 /* ================= ENTRADA ================= */
 async function login(e){
   e.preventDefault();
@@ -592,7 +594,7 @@ async function login(e){
   try{
     const r=await rawCall({a:'login',u,p},60000);
     if(!r.ok)$('l_err').textContent=r.error==='bloqueado'?'Demasiados intentos fallidos. Espere 10 minutos.':r.error==='credenciales'?'Usuario o clave incorrectos.':'No se pudo entrar ('+(r.detalle||r.error)+').';
-    else{LASTLOGIN=r;USER=r.usuario;TOKEN=r.token;YO=r.nombre;ROL=r.rol;PERM=r.perm||[];lsSet('cbv_central2',{u:USER,t:TOKEN,n:YO,r:ROL});CFGP=r.cfg||{};enter()}
+    else{LASTLOGIN=r;USER=r.usuario;TOKEN=r.token;YO=r.nombre;ROL=r.rol;PERM=r.perm||[];lsSet('cbv_central2',{u:USER,t:TOKEN,n:YO,r:ROL,p:PERM});CFGP=r.cfg||{};enter()}
   }catch(x){$('l_err').textContent=humanErr(x)}
   $('l_go').disabled=false;
 }
@@ -601,12 +603,22 @@ function enter(){
   $('v-login').hidden=true;$('v-pan').hidden=false;$('who').innerHTML=(deLaApp()?'<a class="btn alt sm" id="aMenu" href="index.html" style="text-decoration:none;margin-right:6px">← Menú de la app</a>':'')+'<button type="button" class="btn alt sm" id="logout">Salir</button>';$('who').title=YO+' · '+ROLNOM();$('refresh').hidden=false;
   $('logout').onclick=()=>salir();
   document.querySelectorAll('.only-master').forEach(x=>x.hidden=!esMaster());
+  /* primer pintado con lo último que se vio (configuración y estado en vivo guardados en este navegador): evita ver la pantalla vacía y «0» unos segundos mientras llegan los datos nuevos */
+  try{
+    if(!Object.keys(CFGP||{}).length){const cf=JSON.parse(localStorage.getItem('cbv_cfgp')||'null');if(cf)aplicarCfg(cf)}
+    const cv=JSON.parse(localStorage.getItem('cbv_vivo')||'null');
+    if(cv&&cv.v&&Date.now()-cv.t<6*3600000){VIVO=Object.assign({pos:[],alertas:[],nuevos:[]},cv.v,{nuevos:[]});VIVO_VIEJO=cv.t}
+  }catch(e){}
+  try{bindLlamado()}catch(e){}
   tabsPorRol();
   showTab(primeraTab());   /* de inmediato: solo se ve el primer panel autorizado mientras cargan los datos */
+  if(VIVO_VIEJO){try{drawVivo()}catch(e){}try{drawResumenAct()}catch(e){}}
+  if(VIVO_VIEJO){try{const pv=$('p-vivo');if(pv&&!$('vivo-viejo')){const n=document.createElement('p');n.id='vivo-viejo';n.className='derived';n.textContent='Mostrando lo último que se vio ('+new Date(VIVO_VIEJO).toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'})+'). Actualizando…';pv.prepend(n)}}catch(e){}}
   initPanel();
 }
 function aplicarCfg(c){
   CFGP=c||{};
+  try{if(c&&Object.keys(c).length)localStorage.setItem('cbv_cfgp',JSON.stringify(c))}catch(e){}
   const a=CFGP.app||{};if(a.org)document.querySelector('.eyebrow').textContent=a.org;
   CATS=GEN.CATS.slice();
   (CFGP.cats||[]).forEach(x=>{if(x&&x.n&&!CATS.includes(x.n)){CATS.push(x.n);TIPO_CAT[x.n]=x.t||'OTROS'}else if(x&&x.n)TIPO_CAT[x.n]=x.t||TIPO_CAT[x.n]||'OTROS'});
@@ -1058,7 +1070,7 @@ const siren={ctx:null,osc:null,iv:null,
   start(){this.unlock();if(!this.ctx||this.osc)return;try{const o=this.ctx.createOscillator(),g=this.ctx.createGain();o.type='square';g.gain.value=.5;o.connect(g);g.connect(this.ctx.destination);o.start();this.osc=o;let hi=false;o.frequency.value=620;this.iv=setInterval(()=>{hi=!hi;o.frequency.value=hi?950:620},450)}catch(x){}},
   stop(){try{if(this.osc)this.osc.stop()}catch(x){}this.osc=null;clearInterval(this.iv)}};
 ['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>siren.unlock(),{passive:true}));
-let VIVO={pos:[],alertas:[],nuevos:[]},MV=null,MVL=null,MUTED=new Set(),NSEEN=new Set(lsGet('cbv_nseen',[])),FIRSTPOLL=true,NOTICES=[];
+let VIVO_VIEJO=0;let VIVO={pos:[],alertas:[],nuevos:[]},MV=null,MVL=null,MUTED=new Set(),NSEEN=new Set(lsGet('cbv_nseen',[])),FIRSTPOLL=true,NOTICES=[];
 
 async function copiar(t,btn){
   try{await navigator.clipboard.writeText(t)}catch(e){const i=document.createElement('textarea');i.value=t;document.body.append(i);i.select();try{document.execCommand('copy')}catch(x){}i.remove()}
@@ -1083,7 +1095,7 @@ function avisoNavegador(t,b,tag){try{if('Notification' in window&&Notification.p
 function motivoCierre(){const m=prompt('¿Por qué se cierra esta emergencia? (obligatorio)\nEj.: atendida y terminada, falsa alarma, cancelada por quien llamó…');if(m===null)return null;if(!m.trim()){alert('Debe escribir el motivo del cierre.');return null}return m.trim()}
 async function pollVivo(){
   if(!USER)return;
-  try{const t0=Date.now();const r=await call('vivo');if(r&&r.ok&&LASTMUT>t0){setTimeout(pollVivo,150);return}if(r&&r.ok){VIVO=r;drawAlertas();checkNuevos(r.nuevos);if(!$('p-vivo').hidden)drawVivo()}}catch(e){}
+  try{const t0=Date.now();const r=await call('vivo');if(r&&r.ok&&LASTMUT>t0){setTimeout(pollVivo,150);return}if(r&&r.ok){VIVO=r;try{if(VIVO_VIEJO){VIVO_VIEJO=0;const n=$('vivo-viejo');if(n)n.remove();try{drawResumenAct()}catch(e){}}const sj=JSON.stringify({t:Date.now(),v:r});if(sj.length<600000)localStorage.setItem('cbv_vivo',sj)}catch(e){}drawAlertas();checkNuevos(r.nuevos);if(!$('p-vivo').hidden)drawVivo()}}catch(e){}
   /* el personal para despachar/asignar se trae por adelantado: al abrir «Despachar» ya está listo (antes se esperaba la consulta en ese momento) */
   if(!ROSTERD&&!window._rpb){window._rpb=1;setTimeout(async()=>{try{if(!ROSTERD)ROSTERD=need(await call('roster'))}catch(e){}finally{window._rpb=0}},1500)}
 }
@@ -5527,7 +5539,19 @@ $('atabs').onclick=e=>{const b=e.target.closest('button');if(b)renderAdm(b.datas
 (function(){
   if(/[?&]vistaprevia=1/.test(location.search)){vistaPreviaEst();return}
   if(!TOKEN)return;
-  rawCall({u:USER,t:TOKEN,a:'yo'},30000).then(r=>{if(r&&r.ok){ROL=r.rol;PERM=r.perm||[];YO=r.nombre||YO;CFGP=r.cfg||{};enter()}else{try{localStorage.removeItem('cbv_central2')}catch(e){}TOKEN='';$('l_err').textContent='Su sesión venció. Entre de nuevo.'}}).catch(e=>{$('l_err').textContent=humanErr(e);});
+  /* entrada inmediata con lo último que se guardó de la sesión (rol, permisos y configuración): la pantalla aparece de una vez y la verificación con el servidor sigue en segundo plano */
+  let OPT=0;
+  try{const cf=JSON.parse(localStorage.getItem('cbv_cfgp')||'null');
+    if(SES&&SES.r&&SES.r!=='campo'&&Array.isArray(SES.p)&&cf){ROL=SES.r;PERM=SES.p;YO=SES.n||YO;CFGP=cf;OPT=1;enter()}}catch(e){OPT=0}
+  rawCall({u:USER,t:TOKEN,a:'yo'},30000).then(r=>{
+    if(r&&r.ok){
+      const rolAntes=ROL,permAntes=JSON.stringify(PERM);ROL=r.rol;PERM=r.perm||[];YO=r.nombre||YO;CFGP=r.cfg||{};
+      try{lsSet('cbv_central2',{u:USER,t:TOKEN,n:YO,r:ROL,p:PERM})}catch(e){}
+      if(!OPT){enter();return}
+      if(ROL!==rolAntes||JSON.stringify(PERM)!==permAntes){location.reload();return}
+      try{aplicarCfg(CFGP)}catch(e){}
+    }else{try{localStorage.removeItem('cbv_central2')}catch(e){}TOKEN='';if(OPT)salir('Su sesión venció. Entre de nuevo.');else $('l_err').textContent='Su sesión venció. Entre de nuevo.'}
+  }).catch(e=>{if(!OPT)$('l_err').textContent=humanErr(e)});
 })();
 
 </script></body></html>
