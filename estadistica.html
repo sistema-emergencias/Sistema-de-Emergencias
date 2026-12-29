@@ -2686,6 +2686,7 @@ async function admWha(){
    const rc=Object.assign({a:1,b:1,c:1,dias:7,bHoras:3,bCada:6},sm.rec||{});sm.rec=rc;
    const TS=[['llamado','🚨 Llamado de emergencia (a todo el personal)'],['llamadoRec','🔁 Recordatorio / repetición del llamado'],['llamadoCierre','✅ Cierre del llamado'],['asignado','🚒 Aviso de unidad asignada a una emergencia'],['sos','🆘 SOS (solo a la guardia)'],['sosFin','✔️ SOS desactivado o atendido (solo a la guardia)'],['pend','⏰ Reporte pendiente: 24 h, 48 h y diarios (al comandante)'],['borrador','📝 Borrador de reporte sin terminar'],['pendManual','📣 Recordatorio manual desde la central']];
    sm.tipos=Object.assign({},sm.tipos||{});
+   const fsel=H('select');[['compatible','Compatible (sin emojis ni tildes): llega a todos los operadores'],['completo','Completo (con emojis y tildes): puede fallar en algunos operadores']].forEach(([v,t])=>fsel.append(H('option',{value:v,textContent:t})));fsel.value=sm.formato==='completo'?'completo':'compatible';fsel.onchange=()=>sm.formato=fsel.value;
    const tsel=H('div');tsel.style.cssText='display:grid;gap:6px;margin:6px 0 12px';TS.forEach(([k,t])=>{const c=H('input',{type:'checkbox',checked:sm.tipos[k]!==false});c.onchange=()=>sm.tipos[k]=c.checked;const l=H('label');l.style.cssText='display:flex;gap:10px;align-items:center;text-align:left;justify-content:flex-start;margin:0';c.style.cssText='width:20px;height:20px;flex:none;margin:0';l.append(c,document.createTextNode(t));tsel.append(l)});
    const nm=(k,mi,ma)=>{const i=H('input',{type:'number',min:mi,max:ma,value:rc[k]});i.oninput=()=>{const v=Math.round(+i.value);rc[k]=isFinite(v)?Math.max(mi,Math.min(ma,v)):rc[k]};return i};
    const smsg=H('div',{className:'derived',role:'status'});
@@ -2693,7 +2694,7 @@ async function admWha(){
    const g=(k,ph,tipo)=>{const i=H('input',{value:sm[k]||'',placeholder:ph||'',type:tipo||'text'});i.oninput=()=>sm[k]=i.value.trim();return i};
    const ex=H('textarea',{rows:2,value:(sm.extras||[]).join('\n'),placeholder:'Números adicionales (uno por línea), por ejemplo el de la guardia'});ex.oninput=()=>sm.extras=ex.value.split('\n').map(x=>x.trim()).filter(Boolean);
    const gs=H('button',{className:'btn',textContent:'Guardar SMS'});
-   gs.onclick=async()=>{gs.disabled=true;try{need(await call('cfgSet',{clave:'sms',valor:{activo:!!sm.activo,url:sm.url||'',usuario:sm.usuario||'',clave:sm.clave||'',extras:sm.extras||[],tipos:sm.tipos,rec:{a:rc.a,b:rc.b,c:rc.c,dias:rc.dias,bHoras:rc.bHoras,bCada:rc.bCada}}}));smsg.textContent='Guardado. Pulse «Enviar SMS de prueba» para comprobarlo.'}catch(e){smsg.textContent='No se pudo: '+humanErr(e)}gs.disabled=false};
+   gs.onclick=async()=>{gs.disabled=true;try{need(await call('cfgSet',{clave:'sms',valor:{activo:!!sm.activo,url:sm.url||'',usuario:sm.usuario||'',clave:sm.clave||'',extras:sm.extras||[],tipos:sm.tipos,formato:sm.formato==='completo'?'completo':'compatible',rec:{a:rc.a,b:rc.b,c:rc.c,dias:rc.dias,bHoras:rc.bHoras,bCada:rc.bCada}}}));smsg.textContent='Guardado. Pulse «Enviar SMS de prueba» para comprobarlo.'}catch(e){smsg.textContent='No se pudo: '+humanErr(e)}gs.disabled=false};
    const gp=H('button',{className:'btn alt',textContent:'Enviar SMS de prueba'});
    gp.onclick=async()=>{smsg.textContent='Enviando…';try{const r=need(await call('smsPrueba',{},{ms:60000}));smsg.textContent=(String(r.estado).indexOf('enviado')===0?'Orden entregada al celular de la central ('+r.destinos+' número(s)). Revise que llegue el mensaje.':'No se envió: '+r.estado)}catch(e){smsg.textContent=humanErr(e)}};
    const h=document.getElementById('as-wha');
@@ -2704,6 +2705,8 @@ async function admWha(){
     lbl('Dirección del servicio',g('url','https://api.sms-gate.app/3rdparty/v1/messages')),lbl('Usuario',g('usuario')),lbl('Contraseña',g('clave','','password')),lbl('Números adicionales',ex),
     H('h4',{},'Qué mensajes de texto se envían'),
     H('p',{className:'derived'},'Marque los SMS que quiere que salgan y desmarque los que no (para no saturar el celular de la central). Los avisos por la aplicación, WhatsApp y correo no cambian. El mensaje de prueba siempre sale.'),
+    H('label',{},'Formato del texto'),fsel,
+    H('p',{className:'derived'},'Si en el celular de la central los SMS aparecen como «Failed / GENERIC_FAILURE», use «Compatible»: el mensaje queda corto y sin emojis, y casi siempre sale.'),
     tsel,
     H('h4',{},'Recordatorios de reportes pendientes (SMS, notificación y correo)'),
     H('p',{className:'derived'},'Cuántas veces se avisa al comandante de incidentes dentro de cada plazo (0 = no avisar en ese plazo). Pasadas las 48 horas el aviso se repite cada día, sin parar, hasta que se haga el reporte. Los avisos se reparten por igual dentro del plazo; el último cae al final. El plazo para el reporte es de 48 horas desde el cierre de la emergencia.'),

@@ -193,6 +193,9 @@ h1{font-size:1.45rem}
 .iconbtn.loc.off{background:#d62a1c;border-color:#7a0f08;color:#fff}
 .iconbtn.loc.on.warn{background:#c98600;border-color:#7a5000}
 .iconbtn.apo{background:var(--surface);color:var(--accent);border-color:var(--accent)}
+.iconbtn.apo.hay{background:#d62a1c;border-color:#7a0f08;color:#fff}.iconbtn.apo.hay .nbadge{background:#fff;color:#d62a1c;border:1px solid #7a0f08}
+#otrabar{margin:6px 0}#otrabar .btn{width:100%}
+.rrd .fnrow .btn,.rrd .rrb .btn{display:block;width:100%;margin:8px 0 0;text-align:center;box-sizing:border-box}.rrd .rrb{margin-top:12px;display:grid;gap:0}
 .top .sos{border-radius:23px;padding:0 10px}
 .backbar{display:grid}
 .menuback{min-height:46px;font-size:1rem;justify-content:center}
@@ -301,11 +304,12 @@ dialog .dlg-x:hover,dialog .dlg-x:focus-visible{outline:2px solid currentColor}
 <div class="wrap">
   <header class="top">
     <div class="brand"><img id="logo" class="logo" src="icon-192.png" alt="Escudo institucional"><div><div class="eyebrow" id="eyebrow">CBV La Unión</div><h1 id="h1">Registrar emergencia</h1></div></div>
-    <div class="topbtns"><button class="iconbtn" id="btnTema" type="button" aria-label="Cambiar colores">🎨</button><button class="iconbtn loc off" id="btnLoc" type="button" aria-label="Ubicación" hidden><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.500a2.5 2.5 0 0 1 0 5z" fill="currentColor"/></svg></button><button class="iconbtn apo" id="btnApo" type="button" aria-label="Apoyos para emergencias" title="Apoyos para emergencias" hidden><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="3.6" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M5.600 5.600l3.800 3.800M18.400 5.600l-3.800 3.800M5.600 18.400l3.800-3.800M18.400 18.400l-3.800-3.800" stroke="currentColor" stroke-width="3"/></svg></button><button class="sos" id="btnSos" type="button" aria-label="Botón de emergencia SOS: mantenga presionado 1 segundo">SOS</button></div>
+    <div class="topbtns"><button class="iconbtn" id="btnTema" type="button" aria-label="Cambiar colores">🎨</button><button class="iconbtn loc off" id="btnLoc" type="button" aria-label="Ubicación" hidden><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.500a2.5 2.5 0 0 1 0 5z" fill="currentColor"/></svg></button><button class="iconbtn apo" id="btnEmg" type="button" aria-label="Emergencias activas" title="Emergencias activas" style="position:relative" hidden><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M6 18v-5a6 6 0 0 1 12 0v5z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M4 18h16v3H4z" fill="currentColor"/><path d="M12 2.500v2.500M4.200 6.200l1.800 1.800M19.800 6.200L18 8M12 9v4" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" fill="none"/></svg><span class="nbadge" hidden>0</span></button><button class="sos" id="btnSos" type="button" aria-label="Botón de emergencia SOS: mantenga presionado 1 segundo">SOS</button></div>
   </header>
   <div class="backbar" id="backbar" hidden><button class="btn alt menuback" id="btnMenu" type="button">⌂ Volver al menú</button></div>
   <div class="track sosb" id="sosban" hidden></div>
   <div class="trkban" id="trkban" role="status" hidden></div>
+  <div id="otrabar" hidden><button type="button" class="btn alt" id="btnOtra">➕ Dejar pendiente y empezar otra emergencia</button></div>
   <div class="banner" id="pwban" hidden>Su clave todavía es su número de cédula. Cámbiela por una que solo usted conozca. <button type="button" class="btn sm" id="pw_go">Cambiar clave</button></div>
   <div class="banner" id="draftban" hidden></div>
 
@@ -360,7 +364,7 @@ dialog .dlg-x:hover,dialog .dlg-x:focus-visible{outline:2px solid currentColor}
 
   <section id="v-form" hidden>
     <div class="banner" id="editbanner" hidden></div>
-    <div class="chips" id="formbar" style="margin-top:8px"><button type="button" class="btn alt sm" id="btnDraft">💾 Guardar borrador</button><button type="button" class="btn alt sm" id="btnOtra">➕ Dejar pendiente y empezar otra emergencia</button></div>
+    <div class="chips" id="formbar" style="margin-top:8px"><button type="button" class="btn alt sm" id="btnDraft">💾 Guardar borrador</button></div>
     <div class="prog" id="prog"><div class="bar2"><i id="progbar"></i></div><select id="stepsel" aria-label="Ir a un paso"></select></div>
     <div id="stepbox" style="display:grid;gap:12px;margin-top:12px"></div>
     <div class="err" id="err" role="alert"></div>
@@ -592,7 +596,7 @@ function show(v){
   $('backbar').hidden=v==='menu'||v==='setup';
   $('actbar').hidden=v!=='form'||!$('done').hidden;
   const a=APP();$('h1').textContent=v==='form'?a.titulo:(TITULOS[v]||a.titulo);
-  $('btnLoc').hidden=$('btnApo').hidden=v==='setup'||!loggedIn();
+  $('btnLoc').hidden=v==='setup'||!loggedIn();$('btnEmg').hidden=v==='setup'||v==='emerg'||!loggedIn();$('otrabar').hidden=v!=='form';
   if(v==='list')renderList();
   if(v==='tools')renderTools($('toolsbox'));
   if(v==='menu')pintarMenu();
@@ -681,7 +685,7 @@ const hasContent=reg=>{
   const IGN={fecha:1,hora:1,na:1,extra:1,completo:1,tipo:1,uni:1,lat:1,lon:1,acc:1};
   return Object.keys(d).some(k=>{
     if(IGN[k])return false;
-    if(k==='rpt'){const r=d.rpt||{};return Object.keys(r).some(j=>j==='cmd'?false:lleno(r[j]))}
+    if(k==='rpt'){const r=d.rpt||{};return Object.keys(r).some(j=>{if(j==='cmd')return false;if(j==='sci'){const q=Object.assign({},r.sci);delete q.ci;return lleno(q)}return lleno(r[j])})}   /* el comandante que el sistema pone solo no cuenta como información */
     return lleno(d[k]);
   });
 };
@@ -1561,6 +1565,7 @@ async function guardar(final){
     if(all.length){showBad=true;msg('No se puede terminar: faltan '+all.length+' punto(s). Toque el paso marcado con ✖ para completarlo, o marque «No aplica».');renderStep();const r=document.querySelector('.rv .r.no');if(r)r.scrollIntoView({block:'center',behavior:'smooth'});return}
     D.completo=true;
   }
+  if(!final&&!REG&&!hasContent({datos:D})&&!accList().length){msg('Todavía no hay información para guardar: el borrador se crea cuando llene algún campo.');return}
   D.tipo=tipoDe(D.cat);if((D.pers||[]).length)D.uni=D.pers.length;
   await asegurarReg();
   if(!editable(REG)){msg('Ya pasaron las 48 horas para corregir este registro. Pida la corrección al administrador en la central.');return}
@@ -2317,9 +2322,10 @@ function pintarTrkBan(){
   if(kk!==TRKB.k){TRKB.k=kk;TRKB.desde=Date.now();clearTimeout(TRKB.tm);if(kk)TRKB.tm=setTimeout(()=>{try{pintarTrkBan()}catch(e){}},8200)}
   if(t&&Date.now()-TRKB.desde>8000){t='';warn=false}
   const n=emergenciasActivas().length;
-  b.hidden=false;b.className='trkban'+(warn?' warn':'');b.textContent='';
+  b.className='trkban'+(warn?' warn':'');b.textContent='';
   if(t)b.append(el('div','',t));
-  const bt=el('button','btn '+(n?'':'alt'),'🚨 Emergencias activas'+(n?' ('+n+')':''));bt.type='button';bt.onclick=verEmergenciasActivas;b.append(bt);
+  b.hidden=!t;
+  {const eb=$('btnEmg');if(eb){eb.classList.toggle('hay',n>0);const x=eb.querySelector('.nbadge');x.hidden=!n;x.textContent=n>99?'99+':n}}
 }
 function verEmergenciasActivas(){
   const l=emergenciasActivas();
@@ -3040,10 +3046,15 @@ function avisarPend(){
 }
 /* «Mis registros»: los pendientes aparecen vinculados arriba */
 {const rl0=renderList;renderList=async function(){await rl0.apply(this,arguments);
-  const box=$('recs');if(!box||!PEND.lista.length)return;
+  const box=$('recs');if(!box)return;
   box.querySelectorAll('#pend-card').forEach(z=>z.remove());   /* varias pintadas a la vez no repiten la tarjeta */
+  if(!PEND.lista.length)return;
+  /* un pendiente que ya tiene su borrador en este teléfono no se repite: queda solo el borrador para continuar */
+  const conBor=new Set((await DB.all('regs')).filter(r=>r&&!r.eliminado&&r.estado!=='final').map(llamDe).filter(Boolean));
+  const pl=[...new Map(PEND.lista.map(p=>[p.id,p])).values()].filter(p=>!conBor.has(p.id));
+  if(!pl.length)return;
   const w=el('section','card');w.id='pend-card';w.append(el('h3','','📝 Reportes pendientes de emergencias'));
-  [...new Map(PEND.lista.map(p=>[p.id,p])).values()].forEach(p=>{const d=el('div','fnrow');d.style.display='block';d.append(el('b','',(p.num?p.num+' · ':'')+p.msg),el('br'),el('span','derived',plazoTxt(p)),el('br'));
+  pl.forEach(p=>{const d=el('div','fnrow');d.style.display='block';d.append(el('b','',(p.num?p.num+' · ':'')+p.msg),el('br'),el('span','derived',plazoTxt(p)),el('br'));
     const b=el('button','btn sm',p.reporte&&p.reporte.estado!=='final'?'Continuar el reporte':'Hacer el reporte');b.type='button';b.onclick=()=>hacerReportePend(p);d.append(b);w.append(d)});
   box.prepend(w);
 }}
@@ -3063,13 +3074,6 @@ preguntarVinculo=async function(actual){
       $('vq-no').onclick=()=>{dlgC();res(false)}});
   });
 };
-/* al entrar a «Realizar registro» con un borrador sin vincular y con reportes pendientes, se pregunta antes de seguir */
-{const ar0=abrirRegistro;abrirRegistro=async function(){
-  const enCurso=(REG&&REG.estado!=='final')||(!REG&&D&&D.fecha&&hasContent({datos:D}));
-  const ligado=D&&D.extra&&D.extra._llam;
-  if(enCurso&&!ligado){if(await preguntarVinculo(true))return;show('form');renderStep();return}
-  return ar0.apply(this,arguments);
-}}
 /* enlace directo ?reporte=<id> */
 async function reporteDesdeAviso(id){
   await repPendPoll();
@@ -3296,25 +3300,22 @@ function etiquetaBorrador(){
 }
 abrirRegistro=async function(){
   if(online){const pp=repPendPoll();await Promise.race([pp,new Promise(r=>setTimeout(r,350))])}   /* no espera a la red más de 0,35 s: usa los pendientes ya guardados y se actualiza solo */
-  const enCurso=(REG&&REG.estado!=='final')||(!REG&&D&&D.fecha&&hasContent({datos:D}));
-  const ligado=(D&&D.extra&&D.extra._llam)||'';
+  /* si ya hay un borrador en curso (con información o vinculado a una emergencia) se abre ese mismo: no se crean varios */
+  const enCurso=(REG&&REG.estado!=='final'&&(hasContent(REG)||llamDe(REG)||(REG.num)))||(!REG&&D&&D.fecha&&(hasContent({datos:D})||(D.extra&&D.extra._llam)));
+  if(enCurso){show('form');renderStep();return}
   const cand=[...new Map((PEND.lista||[]).map(p=>[p.id,p])).values()].map(p=>({id:p.id,num:p.num,msg:p.msg,lugar:p.lugar,fecha:p.cierre||p.cuando,p}));
   (ASIG.lista||[]).filter(x=>x.estado!=='asignado'&&x.emerg&&debeReportar(x)&&!cand.some(c=>c.id===x.emerg)).forEach(x=>{const e=x.emergencia||{};cand.push({id:x.emerg,num:e.num,msg:e.msg,lugar:e.lugar,fecha:e.cuando||Date.now(),x})});
-  const otros=cand.filter(c=>!(enCurso&&ligado===c.id));
-  if(!enCurso&&!otros.length){await nuevaEmergencia();return}
-  if(enCurso&&!otros.length){show('form');renderStep();return}
+  if(!cand.length){await nuevaEmergencia();return}
   return new Promise(res=>{
-    let h='<h3>¿Qué reporte va a hacer?</h3><p class="derived">'+(enCurso?'Tiene un borrador en curso y ':'')+'tiene reportes de emergencias pendientes. Elija para que la información no se mezcle: cada reporte se guarda por separado.</p>';
-    if(enCurso)h+='<div class="fnrow" style="display:block"><b>Mi borrador en curso</b><br><span class="derived">'+esc(etiquetaBorrador())+(ligado?' · vinculado a una emergencia':'')+'</span><br><button class="btn" type="button" id="rr-cont">Continuar con este borrador</button></div>';
-    otros.forEach((c,i)=>{h+='<div class="fnrow" style="display:block"><b>'+esc((c.num||'Sin consecutivo')+' · '+(c.msg||'Emergencia'))+'</b><br><span class="derived">'+esc(fhTxt(c.fecha))+(c.lugar?' · '+esc(c.lugar):'')+'</span><br><button class="btn" type="button" data-rr="'+i+'">Hacer el reporte de esta emergencia</button>'+(enCurso&&!ligado?' <button class="btn alt" type="button" data-rv="'+i+'">Mi borrador es de esta emergencia</button>':'')+'</div>'});
-    h+='<div class="chips"><button class="btn alt" type="button" id="rr-new">Es otro evento: empezar un reporte nuevo</button><button class="btn alt" type="button" id="rr-no">Cancelar</button></div>';
+    let h='<div class="rrd"><h3>¿Qué reporte va a hacer?</h3><p class="derived">Tiene reportes de emergencias pendientes. Elija cuál va a hacer; cada reporte se guarda por separado.</p>';
+    h+='<div class="fnrow" style="display:block"><b>Iniciar un nuevo reporte</b><br><span class="derived">Para un evento que no está en la lista de pendientes</span><button class="btn" type="button" id="rr-new">Iniciar un nuevo reporte</button></div>';
+    cand.forEach((c,i)=>{h+='<div class="fnrow" style="display:block"><b>'+esc((c.num||'Sin consecutivo')+' · '+(c.msg||'Emergencia'))+'</b><br><span class="derived">'+esc(fhTxt(c.fecha))+(c.lugar?' · '+esc(c.lugar):'')+'</span><button class="btn" type="button" data-rr="'+i+'">Hacer el reporte de esta emergencia</button></div>'});
+    h+='<div class="rrb"><button class="btn alt" type="button" id="rr-no">Cancelar</button></div></div>';
     dlgA(h,d=>{
-      const c0=$('rr-cont');if(c0)c0.onclick=()=>{dlgC();show('form');renderStep();res()};
-      d.querySelectorAll('[data-rr]').forEach(b=>b.onclick=async()=>{dlgC();if(enCurso)await flushSave();const c=otros[+b.dataset.rr];try{if(c.p)await hacerReportePend(c.p);else await reporteDeLlamado(c.x)}catch(er){toast('No se pudo abrir el reporte: '+(er&&er.message||er),1)}
+      d.querySelectorAll('[data-rr]').forEach(b=>b.onclick=async()=>{dlgC();const c=cand[+b.dataset.rr];try{if(c.p)await hacerReportePend(c.p);else await reporteDeLlamado(c.x)}catch(er){toast('No se pudo abrir el reporte: '+(er&&er.message||er),1)}
         if(VISTA!=='form'){const hay=(await DB.all('regs')).some(r=>llamDe(r)===c.id&&r.estado==='final');if(!hay){show('form');renderStep()}}   /* siempre lleva a llenar el reporte */
         res()});
-      d.querySelectorAll('[data-rv]').forEach(b=>b.onclick=()=>{dlgC();const c=otros[+b.dataset.rv];D.extra=D.extra||{};D.extra._llam=c.id;try{if(!D.dir&&c.lugar)D.dir=c.lugar}catch(er){}autosave();toast('Su borrador quedó vinculado a esa emergencia.');show('form');renderStep();res()});
-      $('rr-new').onclick=async()=>{dlgC();if(enCurso)await flushSave();await nuevaEmergencia();toast(enCurso?'Su borrador anterior quedó guardado en «Mis registros». Empezó un reporte nuevo.':'Reporte nuevo.');res()};
+      $('rr-new').onclick=async()=>{dlgC();await nuevaEmergencia();res()};
       $('rr-no').onclick=()=>{dlgC();res()}});
   });
 };
@@ -3663,7 +3664,10 @@ async function renderList(forzar){
   try{await renderList0(forzar)}finally{RL_BUSY=false;if(RL_AGAIN){RL_AGAIN=false;setTimeout(()=>renderList(),50)}}
 }
 async function renderList0(forzar){
-  const todosR=(await DB.all('regs')).sort((a,b)=>b.creado-a.creado);
+  let todosR=(await DB.all('regs')).sort((a,b)=>b.creado-a.creado);
+  /* un borrador vacío (sin información, número ni fotos) no es un borrador: se descarta */
+  for(const r of todosR){if(r.estado!=='final'&&!r.num&&!r.eliminado&&!(REG&&REG.tmp===r.tmp)&&!hasContent(r)&&!llamDe(r)&&!(await DB.byTmp(r.tmp)).length){try{await DB.del('regs',r.tmp)}catch(e){}r._x=1}}
+  todosR=todosR.filter(r=>!r._x);
   const llamR=r=>(r.datos&&r.datos.extra&&r.datos.extra._llam)||'';
   const finR=new Set(todosR.filter(r=>r.estado==='final').map(llamR).filter(Boolean));
   const regs=todosR.filter(r=>!(r.estado!=='final'&&llamR(r)&&finR.has(llamR(r))));   /* sin borradores repetidos de una emergencia ya reportada */
@@ -3695,7 +3699,7 @@ async function renderList0(forzar){
     c.append(pills);
     const row=el('div','chips');
     if(open){const b=el('button','btn alt sm',draft?'Continuar':'Corregir');b.type='button';b.onclick=()=>abrir(r.tmp);row.append(b)}
-    if(!tieneU&&!(r.estado!=='final'&&!hasContent(r))){const u=el('button','btn alt sm',tieneU?'Corregir ubicación':'Agregar ubicación');u.type='button';u.onclick=()=>ubicReg(r.tmp);row.append(u)}
+    if(!tieneU&&!draft){const u=el('button','btn alt sm',tieneU?'Corregir ubicación':'Agregar ubicación');u.type='button';u.onclick=()=>ubicReg(r.tmp);row.append(u)}
     if(ubicPendiente(r.tmp))pill('ubicación por enviar a la central','off');
     if(!draft||hasContent(r)){const v=el('button','btn alt sm','Vista previa');v.type='button';
       if(!draft&&!open){v.disabled=true;v.title='La vista previa está disponible durante las 48 horas siguientes al envío; después el reporte se pide a la central.'}else v.onclick=()=>verReporte(r);row.append(v)}
@@ -3853,7 +3857,7 @@ async function recordarBorradores(force){
 /* ================= EVENTOS GLOBALES ================= */
 function bindAll(){
   $('btnLoc').onclick=toggleTrack;
-  $('btnApo').onclick=()=>{renderTools($('apbody'));$('apsheet').hidden=false};
+  $('btnEmg').onclick=()=>show('emerg');
   $('ap_close').onclick=()=>{$('apsheet').hidden=true};
   $('btnMenu').onclick=()=>{if(VISTA==='form'&&REG&&!(REG.estado==='final'))flushSave().catch(()=>{});show('menu')};
   $('pv_close').onclick=()=>{$('pv_sheet').hidden=true;$('pv_f').srcdoc=''};
