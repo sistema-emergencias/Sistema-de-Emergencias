@@ -429,6 +429,7 @@ dialog .dlg-x:hover,dialog .dlg-x:focus-visible{outline:2px solid currentColor}
 <div class="ov llam" id="ov_llam" hidden><div class="box" role="alertdialog"><div id="ll_body"></div>
   <div class="chips"><button class="btn big go" type="button" id="ll_ok">UNIDAD ACTIVA</button><button class="btn alt big" type="button" id="ll_skip">Omitir</button></div></div></div>
 <div class="sheet" id="mp_sheet" hidden><div class="hd"><h2 style="margin:0" id="mp_t">Mapa</h2><div class="chips"><a class="btn alt sm" id="mp_open" target="_blank" rel="noopener">Abrir en Google Maps</a><button class="btn alt sm" id="mp_close" type="button">Cerrar</button></div></div><iframe id="mp_f" title="Mapa" style="width:100%;height:100%;border:0" loading="lazy"></iframe><div class="ft"><div class="derived" id="mp_msg"></div></div></div>
+<div class="sheet" id="emsheet" hidden><div class="hd"><h2 style="margin:0">🚨 Emergencias activas</h2><button class="btn alt sm" id="em_close" type="button">Cerrar</button></div><div class="bd" id="embody"></div></div>
 <div class="sheet" id="apsheet" hidden><div class="hd"><h2 style="margin:0">Apoyos para emergencias</h2><button class="btn alt sm" id="ap_close" type="button">Cerrar y volver al reporte</button></div><div class="bd" id="apbody"></div></div>
 <div class="sheet" id="pv_sheet" hidden><div class="hd"><h2 style="margin:0">Vista previa del reporte</h2><button class="btn alt sm" id="pv_close" type="button">Cerrar</button></div><iframe id="pv_f" title="Vista previa del reporte" sandbox="" style="width:100%;height:100%;border:0;background:#fff"></iframe><div class="ft"><div class="derived" id="pv_msg"></div></div></div>
 <div class="ov cons" id="ov_cons" hidden><div class="box" role="dialog" aria-labelledby="cons_t"><h2 id="cons_t">Bienvenido</h2><div id="cons_txt" class="constxt"></div>
@@ -2558,7 +2559,7 @@ const BK={armado:false,t:null};
 function cerrarCapaAbierta(){
   const d=$('dlg');if(d&&d.open){d.close();return true}
   if($('ov_sosa')&&!$('ov_sosa').hidden)return true; /* con un SOS activo, «atrás» no cierra nada */
-  for(const id of ['apsheet','pv_sheet','mp_sheet','logsheet']){const e=$(id);if(e&&!e.hidden){e.hidden=true;return true}}
+  for(const id of ['emsheet','apsheet','pv_sheet','mp_sheet','logsheet']){const e=$(id);if(e&&!e.hidden){e.hidden=true;return true}}
   if($('ov_alarm')&&!$('ov_alarm').hidden){cerrarAlarma(false);return true}
   if($('ov_llam')&&!$('ov_llam').hidden){cerrarLlamado();return true}
   return false;
@@ -2566,7 +2567,7 @@ function cerrarCapaAbierta(){
 function cerrarCapaAbiertaMirar(){
   const d=$('dlg');if(d&&d.open)return true;
   if($('ov_sosa')&&!$('ov_sosa').hidden)return true;
-  for(const id of ['apsheet','pv_sheet','mp_sheet','logsheet','ov_alarm','ov_llam']){const e=$(id);if(e&&!e.hidden)return true}
+  for(const id of ['emsheet','apsheet','pv_sheet','mp_sheet','logsheet','ov_alarm','ov_llam']){const e=$(id);if(e&&!e.hidden)return true}
   return false;
 }
 function iniciarAtras(){
@@ -2891,9 +2892,24 @@ function cronoCalc(){
 /* ================= V2.3 · panel de emergencias con detalle, confirmación en el menú, reportes pendientes ================= */
 /* el acceso rápido de arriba no aparece en el menú principal ni dentro del propio panel; en los demás módulos abre el panel */
 verEmergenciasActivas=function(){show('emerg')};
+/* «Emergencias activas» del acceso rápido: abre el panel en una ventana encima de donde esté; al cerrarla sigue ahí mismo */
+let EMS_TM=0;
+function emSheet(abrir){
+  const sh=$('emsheet'),box=$('emergbox'),bd=$('embody');if(!sh||!box)return;
+  if(abrir){
+    if(!sh.hidden)return;
+    bd.append(box);sh.hidden=false;try{EMG.sel=null}catch(e){}
+    try{pintarEmerg()}catch(e){}
+    clearInterval(EMS_TM);EMS_TM=setInterval(()=>{if(!sh.hidden)try{pintarEmerg(true)}catch(e){}},15000);
+  }else{
+    sh.hidden=true;clearInterval(EMS_TM);
+    const v=$('v-emerg');if(v&&!v.contains(box))v.append(box);
+  }
+}
+new MutationObserver(()=>{const sh=$('emsheet');if(sh&&sh.hidden&&$('embody')&&$('embody').contains($('emergbox')))emSheet(false)}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['hidden']});
 {const p0=pintarTrkBan;pintarTrkBan=function(){p0();const b=$('trkban');if(!b)return;
   if(VISTA==='menu'||VISTA==='emerg'||VISTA==='setup'){[...b.querySelectorAll('button')].forEach(x=>x.remove());if(!b.children.length)b.hidden=true}}}
-{const s0=show;show=function(v){s0(v);try{pintarTrkBan()}catch(e){}}}
+{const s0=show;show=function(v){try{if(!$('emsheet').hidden)emSheet(false)}catch(e){}s0(v);try{pintarTrkBan()}catch(e){}}}
 
 /* cronología: sólo la duración del evento (si pasa de la medianoche se calcula bien; más de 24 h se escribe a mano) */
 cronoCalc=function(){
@@ -3857,7 +3873,7 @@ async function recordarBorradores(force){
 /* ================= EVENTOS GLOBALES ================= */
 function bindAll(){
   $('btnLoc').onclick=toggleTrack;
-  $('btnEmg').onclick=()=>show('emerg');
+  $('btnEmg').onclick=()=>emSheet(true);$('em_close').onclick=()=>emSheet(false);
   $('ap_close').onclick=()=>{$('apsheet').hidden=true};
   $('btnMenu').onclick=()=>{if(VISTA==='form'&&REG&&!(REG.estado==='final'))flushSave().catch(()=>{});show('menu')};
   $('pv_close').onclick=()=>{$('pv_sheet').hidden=true;$('pv_f').srcdoc=''};
